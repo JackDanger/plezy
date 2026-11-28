@@ -4326,8 +4326,8 @@ class Translations$music$en {
 	/// en: 'Go to artist'
 	String get goToArtist => 'Go to artist';
 
-	/// en: 'Instant Mix'
-	String get instantMix => 'Instant Mix';
+	/// en: 'Radio'
+	String get instantMix => 'Radio';
 
 	/// en: 'Play next'
 	String get playNext => 'Play next';
@@ -4389,14 +4389,23 @@ class Translations$music$en {
 	/// en: 'Repeat one'
 	String get repeatOne => 'Repeat one';
 
-	/// en: 'No server is available for an instant mix'
-	String get instantMixNoServer => 'No server is available for an instant mix';
+	/// en: 'No server is available for radio'
+	String get instantMixNoServer => 'No server is available for radio';
 
-	/// en: 'Failed to load the instant mix'
-	String get instantMixFailed => 'Failed to load the instant mix';
+	/// en: 'Couldn't start the radio'
+	String get instantMixFailed => 'Couldn\'t start the radio';
 
-	/// en: 'The instant mix came back with no tracks'
-	String get instantMixEmpty => 'The instant mix came back with no tracks';
+	/// en: 'The server has no radio for this'
+	String get instantMixEmpty => 'The server has no radio for this';
+
+	/// en: 'Mixes for you'
+	String get mixesForYou => 'Mixes for you';
+
+	/// en: 'Couldn't start this mix'
+	String get mixFailed => 'Couldn\'t start this mix';
+
+	/// en: 'This mix has no tracks right now'
+	String get mixEmpty => 'This mix has no tracks right now';
 
 	/// en: 'No audio URL is available for ${track}'
 	String noAudioUrl({required Object track}) => 'No audio URL is available for ${track}';
@@ -9729,7 +9738,7 @@ extension on Translations {
 			'playlists.errorRemoving' => 'Failed to remove from playlist',
 			'music.goToAlbum' => 'Go to album',
 			'music.goToArtist' => 'Go to artist',
-			'music.instantMix' => 'Instant Mix',
+			'music.instantMix' => 'Radio',
 			'music.playNext' => 'Play next',
 			'music.addToQueue' => 'Add to queue',
 			'music.discNumber' => ({required Object n}) => 'Disc ${n}',
@@ -9749,9 +9758,12 @@ extension on Translations {
 			'music.repeat' => 'Repeat',
 			'music.repeatAll' => 'Repeat all',
 			'music.repeatOne' => 'Repeat one',
-			'music.instantMixNoServer' => 'No server is available for an instant mix',
-			'music.instantMixFailed' => 'Failed to load the instant mix',
-			'music.instantMixEmpty' => 'The instant mix came back with no tracks',
+			'music.instantMixNoServer' => 'No server is available for radio',
+			'music.instantMixFailed' => 'Couldn\'t start the radio',
+			'music.instantMixEmpty' => 'The server has no radio for this',
+			'music.mixesForYou' => 'Mixes for you',
+			'music.mixFailed' => 'Couldn\'t start this mix',
+			'music.mixEmpty' => 'This mix has no tracks right now',
 			'music.noAudioUrl' => ({required Object track}) => 'No audio URL is available for ${track}',
 			'music.discography.singlesAndEps' => 'Singles & EPs',
 			'music.discography.live' => 'Live',
@@ -10173,11 +10185,11 @@ extension on Translations {
 			'performanceOverlay.maxCll' => 'MaxCLL',
 			'performanceOverlay.maxFall' => 'MaxFALL',
 			'performanceOverlay.cacheUsed' => 'Cache Used',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.cacheLimit' => 'Cache Limit',
 			'performanceOverlay.speed' => 'Speed',
 			'performanceOverlay.player' => 'Player',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.playMethod' => 'Play Method',
 			'performanceOverlay.memory' => 'Memory',
 			'performanceOverlay.uiFps' => 'UI FPS',
