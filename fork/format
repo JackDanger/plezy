@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Formats the checkout at the current directory the way upstream's CI checks
+# it: Dart in lib, test and integration_test, never generated files (*.g.dart,
+# *.freezed.dart: their generators format them), then the native code.
+#
+# Use this, not `dart format lib`: that rewrites every generated file too.
+source "$(dirname "$0")/lib.sh"
+cd "$(git rev-parse --show-toplevel)"
+
+paths=(lib)
+[ -d test ] && paths+=(test)
+[ -d integration_test ] && paths+=(integration_test)
+find "${paths[@]}" -name '*.dart' ! -name '*.g.dart' ! -name '*.freezed.dart' -type f -print0 |
+  xargs -0 dart format | tail -1
+scripts/format_native.sh --fix >/dev/null
+echo "Native code formatted."
