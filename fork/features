@@ -1,0 +1,16 @@
+# The fork's features, in the order fork/rebuild merges them.
+#
+# name: the local branch is pr/<name>, its worktree ~/www/plezy-wt/<name>.
+# base: what the branch sits on: upstream (upstream/main) or another feature.
+# remote: the branch name on origin (JackDanger/plezy).
+# build: yes to merge it into the fork build, no to keep it out for now.
+#
+# name            base          remote                      build
+card-titles       upstream      home-row-two-line-titles    yes
+session-log       upstream      session-log-file            yes
+music-radio       upstream      music-library-radio         yes
+apple-watch       upstream      apple-watch-app             yes
+music-assistant   upstream      music-assistant             yes
+large-playlists   upstream      large-playlist-tap          yes
+# Out until Apple grants the CarPlay audio entitlement.
+carplay           music-radio   carplay                     no

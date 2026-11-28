@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Signs the checkout at the current directory as the fork's own app, and
+# commits that as "local: sign as Jack's team". fork/rebuild runs it last.
+#
+# Done as a transform, not a kept commit, so features never conflict with it:
+# they keep upstream's ids, and this rewrites them on every build.
+#
+#   fork/sign          apply and commit
+#   fork/sign --check  only report what would change
+source "$(dirname "$0")/lib.sh"
+
+TEAM_FROM=G88U5B5783
+TEAM_TO=LWLMGDKSM9
+ID_FROM=com.edde746.plezy
+ID_TO=com.jackdanger.plezy
+
+cd "$(git rev-parse --show-toplevel)"
+
+# The Xcode project: each target's team and bundle id.
+# The watch app: its companion id and log subsystem, and the scripts that drive it.
+files=(ios/Runner.xcodeproj/project.pbxproj)
+while IFS= read -r f; do files+=("$f"); done < <(
+  git ls-files 'ios/PlezyWatch*' 'scripts/watch-*.sh' | xargs grep -l "$ID_FROM" 2>/dev/null || true
+)
+
+if [ "${1:-}" = --check ]; then
+  grep -n "DEVELOPMENT_TEAM = $TEAM_FROM;\|PRODUCT_BUNDLE_IDENTIFIER = $ID_FROM" ios/Runner.xcodeproj/project.pbxproj || true
+  for f in "${files[@]:1}"; do grep -n "$ID_FROM" "$f" | sed "s|^|$f:|"; done
+  exit 0
+fi
+
+sed -i '' \
+  -e "s/DEVELOPMENT_TEAM = $TEAM_FROM;/DEVELOPMENT_TEAM = $TEAM_TO;/" \
+  -e "s/PRODUCT_BUNDLE_IDENTIFIER = $ID_FROM/PRODUCT_BUNDLE_IDENTIFIER = $ID_TO/" \
+  ios/Runner.xcodeproj/project.pbxproj
+for f in "${files[@]:1}"; do sed -i '' "s/$ID_FROM/$ID_TO/g" "$f"; done
+
+plutil -lint -s ios/Runner.xcodeproj/project.pbxproj || die "fork/sign broke project.pbxproj"
+git add -- "${files[@]}"
+if git diff --cached --quiet; then
+  say "Already signed."
+  exit 0
+fi
+git commit -q -m "local: sign as Jack's team
+
+Bundle ids $ID_TO.* and team $TEAM_TO, written by fork/sign."
+say "Signed: $(git diff --stat HEAD~1 | tail -1)"

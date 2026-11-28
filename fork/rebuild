@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# Rebuilds the fork build branch: upstream/main, each feature merged in the
+# order fork/features lists, the local branch on top, then signing.
+#
+#   fork/rebuild            rebuild from the features as they are
+#   fork/rebuild --rebase   first rebase every feature (and local) on upstream
+#   fork/rebuild --push     then push features, local and the build to origin
+#   fork/rebuild --no-fetch skip fetching upstream and origin
+#
+# The merge happens in a scratch worktree ($WT_ROOT/_build), so the main
+# checkout is only touched once the build is whole: it is reset to the new
+# build if it has the build branch checked out and is clean.
+#
+# A conflict stops the run in the worktree it happened in, with what to do.
+# git rerere is on: once a conflict is resolved and committed, the next run
+# resolves it the same way by itself. Conflicts only in generated files
+# (*.g.dart) are settled by regenerating them.
+
+# Run from the committed copy on the local branch: the build branch carries
+# this script too, and resetting it mid-run would change the file under bash.
+if [ -z "${FORK_REEXEC:-}" ]; then
+  here="$(cd "$(dirname "$0")" && pwd)"
+  repo="$(git -C "$here" worktree list --porcelain | sed -n '1s/^worktree //p')"
+  tmp="$(mktemp -d)"
+  git -C "$repo" archive "${PLEZY_LOCAL_BRANCH:-local}" fork | tar -x -C "$tmp"
+  FORK_REEXEC=1 FORK_REPO="$repo" exec bash "$tmp/fork/rebuild" "$@"
+fi
+source "$(dirname "$0")/lib.sh"
+
+rebase=false push=false fetch=true
+for arg in "$@"; do
+  case "$arg" in
+    --rebase) rebase=true ;;
+    --push) push=true ;;
+    --no-fetch) fetch=false ;;
+    -h | --help)
+      sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *) die "Unknown option $arg" ;;
+  esac
+done
+
+git_rr() { git -c rerere.enabled=true -c rerere.autoUpdate=true "$@"; }
+
+# Read up front: the loops below run git and flutter, which must not read the
+# list as their stdin.
+mapfile -t FEATURES < <(features)
+
+if $fetch; then
+  say "Fetching upstream and origin"
+  g fetch -q upstream
+  g fetch -q origin
+fi
+
+while read -r name _ _ _; do
+  g rev-parse -q --verify "refs/heads/pr/$name" >/dev/null || die "fork/features lists $name, but there is no branch pr/$name"
+done < <(printf '%s\n' "${FEATURES[@]}")
+
+# --- Rebase -------------------------------------------------------------------
+
+# Rebase [branch] onto [onto], in its worktree if it has one (it must be clean),
+# otherwise in a scratch one. A feature on another feature finds where it left
+# that one through the reflog (--fork-point), so a rebased base is followed.
+rebase_branch() { # branch onto stacked
+  local branch="$1" onto="$2" stacked="$3" dir scratch=false
+  dir="$(worktree_of "$branch")"
+  if [ -z "$dir" ]; then
+    dir="$WT_ROOT/_rebase"
+    g worktree remove --force "$dir" 2>/dev/null || true
+    g worktree add -q "$dir" "$branch"
+    scratch=true
+  fi
+  is_clean "$dir" || die "$branch has uncommitted changes in $dir; commit or stash them first."
+  local before after
+  before="$(git -C "$dir" rev-parse HEAD)"
+  local args=("$onto")
+  $stacked && args=(--fork-point "$onto")
+  if ! git_rr -C "$dir" rebase -q "${args[@]}"; then
+    die "Rebasing $branch onto $onto stopped on a conflict in $dir.
+Resolve it there, then: git -C '$dir' rebase --continue
+and run fork/rebuild --rebase again."
+  fi
+  after="$(git -C "$dir" rev-parse HEAD)"
+  $scratch && g worktree remove "$dir"
+  if [ "$before" = "$after" ]; then
+    echo "  $branch: already on $onto"
+  else
+    echo "  $branch: rebased ($(g rev-list --count "$onto..$branch") commits on $onto)"
+  fi
+}
+
+if $rebase; then
+  say "Rebasing features on $UPSTREAM"
+  while read -r name base _ _; do
+    if [ "$base" = upstream ]; then
+      rebase_branch "pr/$name" "$UPSTREAM" false
+    else
+      rebase_branch "pr/$name" "pr/$base" true
+    fi
+  done < <(printf '%s\n' "${FEATURES[@]}")
+  rebase_branch "$LOCAL_BRANCH" "$UPSTREAM" false
+fi
+
+# --- Merge --------------------------------------------------------------------
+
+build_wt="$WT_ROOT/_build"
+g worktree remove --force "$build_wt" 2>/dev/null || true
+mkdir -p "$WT_ROOT"
+g worktree add -q --detach "$build_wt" "$UPSTREAM"
+cd "$build_wt"
+
+regenerate() {
+  say "  regenerating generated files"
+  flutter pub get >/dev/null
+  scripts/codegen.sh >/dev/null 2>&1 || die "Regenerating code failed in $build_wt: run scripts/codegen.sh there to see why."
+}
+
+stop_on_conflict() { # what
+  die "$1 stopped on a conflict in $build_wt:
+$(git diff --name-only --diff-filter=U | sed 's/^/  /')
+Resolve it there, git add the files and git commit --no-edit
+(rerere remembers the resolution), then run fork/rebuild again."
+}
+
+say "Merging features into $UPSTREAM ($(git rev-parse --short HEAD))"
+merged=()
+while read -r name _ _ build; do
+  [ "$build" = yes ] || {
+    echo "  pr/$name: left out (build: $build)"
+    continue
+  }
+  if ! git_rr merge -q --no-ff --no-edit -m "Merge pr/$name into $BUILD_BRANCH" "pr/$name" >/dev/null 2>&1; then
+    # rerere may have resolved some; generated files are rebuilt from sources.
+    while IFS= read -r f; do
+      case "$f" in
+        *.g.dart) git checkout -q --ours -- "$f" && git add -- "$f" ;;
+      esac
+    done < <(git diff --name-only --diff-filter=U)
+    [ -z "$(git diff --name-only --diff-filter=U)" ] || stop_on_conflict "Merging pr/$name"
+    regenerate
+    git add -A lib
+    git commit -q --no-edit
+  fi
+  merged+=("$name")
+  echo "  pr/$name"
+done < <(printf '%s\n' "${FEATURES[@]}")
+
+say "Applying $LOCAL_BRANCH"
+for c in $(git rev-list --reverse "$UPSTREAM..$LOCAL_BRANCH"); do
+  git_rr cherry-pick -q "$c" >/dev/null 2>&1 || {
+    [ -z "$(git diff --name-only --diff-filter=U)" ] && git -c core.editor=true cherry-pick --continue >/dev/null 2>&1 ||
+      stop_on_conflict "Applying $(git log -1 --format=%s "$c")"
+  }
+  echo "  $(git log -1 --format=%s "$c")"
+done
+
+say "Signing"
+bash "$FORK_DIR/sign"
+
+plutil -lint -s ios/Runner.xcodeproj/project.pbxproj || die "project.pbxproj does not parse after merging; see $build_wt"
+
+# --- Publish the build --------------------------------------------------------
+
+new="$(git rev-parse HEAD)"
+cd "$REPO"
+old="$(g rev-parse -q --verify "refs/heads/$BUILD_BRANCH" || true)"
+checkout="$(worktree_of "$BUILD_BRANCH")"
+if [ -n "$checkout" ]; then
+  is_clean "$checkout" || die "The new build is ready ($new), but $checkout has uncommitted changes.
+Commit them to the feature they belong to, then: git -C '$checkout' reset --hard $new"
+  git -C "$checkout" reset -q --hard "$new"
+else
+  g branch -f "$BUILD_BRANCH" "$new"
+fi
+g worktree remove --force "$build_wt"
+
+say "Built $BUILD_BRANCH at $(g rev-parse --short "$new")"
+if [ -n "$old" ] && [ "$old" != "$new" ]; then
+  if [ -z "$(g diff "$old" "$new" --stat)" ]; then
+    echo "  same files as the last build"
+  else
+    echo "  since the last build ($(g rev-parse --short "$old"); back with: git reset --hard $BUILD_BRANCH@{1}):"
+    g diff --stat "$old" "$new" | tail -1 | sed 's/^/  /'
+  fi
+fi
+
+# --- Push ---------------------------------------------------------------------
+
+push_one() { # local-ref remote-name
+  local expect
+  expect="$(g rev-parse -q --verify "refs/remotes/origin/$2" || true)"
+  if [ "$(g rev-parse "$1")" = "$expect" ]; then
+    echo "  $2: up to date"
+    return
+  fi
+  g push -q --force-with-lease="$2:$expect" origin "$1:refs/heads/$2" && echo "  $2: pushed"
+}
+
+if $push; then
+  say "Pushing to origin"
+  while read -r name _ remote _; do push_one "pr/$name" "$remote"; done < <(printf '%s\n' "${FEATURES[@]}")
+  push_one "$LOCAL_BRANCH" "$LOCAL_BRANCH"
+  push_one "$BUILD_BRANCH" "$BUILD_BRANCH"
+fi
