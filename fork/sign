@@ -20,7 +20,7 @@ cd "$(git rev-parse --show-toplevel)"
 # The watch app: its companion id and log subsystem, and the scripts that drive it.
 files=(ios/Runner.xcodeproj/project.pbxproj)
 while IFS= read -r f; do files+=("$f"); done < <(
-  git ls-files 'ios/PlezyWatch*' 'scripts/watch-*.sh' | xargs grep -l "$ID_FROM" 2>/dev/null || true
+  git grep -l -F "$ID_FROM" -- 'ios/PlezyWatch*' 'scripts/watch-*.sh' || true
 )
 
 if [ "${1:-}" = --check ]; then
