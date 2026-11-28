@@ -156,7 +156,7 @@ done < <(printf '%s\n' "${FEATURES[@]}")
 
 say "Applying $LOCAL_BRANCH"
 for c in $(git rev-list --reverse "$UPSTREAM..$LOCAL_BRANCH"); do
-  git_rr cherry-pick -q "$c" >/dev/null 2>&1 || {
+  git_rr cherry-pick "$c" >/dev/null 2>&1 || {
     [ -z "$(git diff --name-only --diff-filter=U)" ] && git -c core.editor=true cherry-pick --continue >/dev/null 2>&1 ||
       stop_on_conflict "Applying $(git log -1 --format=%s "$c")"
   }
