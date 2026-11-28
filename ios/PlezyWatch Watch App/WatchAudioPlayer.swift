@@ -408,7 +408,9 @@ class WatchAudioPlayer: NSObject, ObservableObject {
   /// reaching it costs no round trips.
   @MainActor
   private func resolveAhead() {
-    guard !Self.preloadDisabled, resolveAheadTask == nil, currentIndex + 1 >= queue.count, catalogIndex + 1 < catalog.count else { return }
+    guard !Self.preloadDisabled, resolveAheadTask == nil, currentIndex + 1 >= queue.count,
+      catalogIndex + 1 < catalog.count
+    else { return }
     let generation = queueGeneration
     resolveAheadToken += 1
     let token = resolveAheadToken

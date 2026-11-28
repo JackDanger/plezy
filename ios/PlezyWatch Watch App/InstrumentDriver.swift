@@ -57,7 +57,9 @@
           await player.debugJumpNearEnd(secondsLeft: 28)
           WatchInstrument.log(.lifecycle, "InstrumentDriver jumped to the last 28s of '\(title ?? "?")'")
           let deadline = Date().addingTimeInterval(45)
-          while player.currentItem?.title == title, Date() < deadline { try? await Task.sleep(nanoseconds: 250_000_000) }
+          while player.currentItem?.title == title, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+          }
           while player.isLoading, Date() < deadline { try? await Task.sleep(nanoseconds: 50_000_000) }
           WatchInstrument.log(.lifecycle, "InstrumentDriver now playing '\(player.currentItem?.title ?? "?")'")
         }
