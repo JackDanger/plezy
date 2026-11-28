@@ -34,7 +34,7 @@ row() { # name branch base remote in-build
   fi
   wt="$(worktree_of "$branch")"
   if [ -n "$wt" ] && ! is_clean "$wt"; then wt="$wt (uncommitted changes)"; fi
-  printf '%-17s %-8s %-9s %-11s %-6s %s\n' "$name" "$commits" "$behind" "$origin" "$in" "${wt/#$HOME/~}"
+  printf '%-17s %-8s %-9s %-11s %-6s %s\n' "$name" "$commits" "$behind" "$origin" "$in" "${wt/#"$HOME"/\~}"
 }
 
 while read -r name base remote want; do
