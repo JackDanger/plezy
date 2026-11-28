@@ -14,7 +14,8 @@
 # A conflict stops the run in the worktree it happened in, with what to do.
 # git rerere is on: once a conflict is resolved and committed, the next run
 # resolves it the same way by itself. Conflicts only in generated files
-# (*.g.dart) are settled by regenerating them.
+# (*.g.dart) are settled by regenerating them, and in the Xcode project by
+# keeping both sides.
 
 # Run from the committed copy on the local branch: the build branch carries
 # this script too, and resetting it mid-run would change the file under bash.
@@ -135,6 +136,13 @@ while read -r name _ _ build; do
     while IFS= read -r f; do
       case "$f" in
         *.g.dart) git checkout -q --ours -- "$f" && git add -- "$f" ;;
+        # Features add files, so both sides of an Xcode project conflict are
+        # additions: keep both. The plutil check below catches it if not.
+        *.pbxproj)
+          sed -i '' -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' "$f"
+          plutil -lint -s "$f" || stop_on_conflict "Merging pr/$name (keeping both sides of $f did not parse)"
+          git add -- "$f"
+          ;;
       esac
     done < <(git diff --name-only --diff-filter=U)
     [ -z "$(git diff --name-only --diff-filter=U)" ] || stop_on_conflict "Merging pr/$name"

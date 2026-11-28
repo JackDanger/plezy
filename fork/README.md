@@ -44,7 +44,8 @@ It stops in the worktree with the conflict and says what to do: resolve,
 `git add`, `git commit --no-edit` (or `git rebase --continue` during
 `--rebase`), and run it again. `rerere` is on, so a resolution is replayed by
 itself on every later run. Conflicts only in generated `*.g.dart` files are
-settled by regenerating them.
+settled by regenerating them, and in the Xcode project by keeping both
+sides (features only add to it), checked by `plutil`.
 
 Where features touch the same file, keep each one's part small and in its own
 file where possible (for instance a feature's native code in its own Swift
