@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
-import 'package:flutter/foundation.dart' show mapEquals, visibleForTesting;
+import 'package:flutter/foundation.dart' show kIsWeb, mapEquals, visibleForTesting;
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 
 import '../media/library_query.dart';
 import '../media/media_item.dart';
@@ -9,6 +12,7 @@ import '../media/media_kind.dart';
 import '../media/media_library.dart';
 import '../media/media_playlist.dart';
 import '../media/media_server_client.dart';
+import '../providers/multi_server_provider.dart';
 import '../utils/app_logger.dart';
 import 'music/music_playback_service.dart';
 import 'plex_client.dart';
@@ -62,6 +66,20 @@ class CarPlayBridge {
   final MusicPlaybackService _music;
   final MethodChannel _channel;
   Map<String, Object?>? _sentNowPlaying;
+
+  /// The bridge for a profile session, on iOS: one line in the session's
+  /// providers. Per profile session because that is where the music session
+  /// lives: a profile switch replaces it, and the car must follow the new one.
+  static SingleChildWidget provider() => Provider<CarPlayBridge?>(
+    lazy: false,
+    create: (context) {
+      if (kIsWeb || !Platform.isIOS) return null;
+      final servers = context.read<MultiServerProvider>().serverManager;
+      return CarPlayBridge(clients: () => servers.visibleOnlineClients, music: context.read<MusicPlaybackService>())
+        ..start();
+    },
+    dispose: (_, bridge) => bridge?.dispose(),
+  );
 
   void start() {
     _channel.setMethodCallHandler(_handle);

@@ -28,6 +28,7 @@ import '../database/app_database.dart';
 import '../screens/main_screen.dart';
 import '../screens/video_player_screen.dart';
 import '../services/api_cache.dart';
+import '../services/carplay_bridge.dart';
 import '../services/agent_control_service.dart';
 import '../services/catalog/catalog_library_matcher.dart';
 import '../services/music/music_playback_service.dart';
@@ -42,7 +43,6 @@ import '../watch_together/providers/watch_together_provider.dart';
 import '../watch_together/watch_together.dart' show WatchNoticeListener;
 import '../widgets/music/mini_player.dart';
 import '../widgets/agent_control_scope.dart';
-import '../widgets/carplay_bridge_host.dart';
 import 'profile_navigation_scope.dart';
 import 'settings_shortcut.dart';
 
@@ -329,15 +329,15 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                   return provider;
                 },
               ),
+              // Last: the car plays through whatever the session above ends up as.
+              CarPlayBridge.provider(),
             ],
-            child: CarPlayBridgeHost(
-              child: WatchNoticeListener(
-                child: CoveredRouteFocusBoundary(
-                  child: _ProfileSessionNavigator(
-                    isOfflineMode: widget.isOfflineMode,
-                    initialPromptHandled: initialPromptHandled,
-                    profileShellBuilder: widget.profileShellBuilder,
-                  ),
+            child: WatchNoticeListener(
+              child: CoveredRouteFocusBoundary(
+                child: _ProfileSessionNavigator(
+                  isOfflineMode: widget.isOfflineMode,
+                  initialPromptHandled: initialPromptHandled,
+                  profileShellBuilder: widget.profileShellBuilder,
                 ),
               ),
             ),
