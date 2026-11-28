@@ -25,6 +25,7 @@ Each feature gets its own worktree under `~/www/plezy-wt/<name>`.
 fork/status                      # where every feature stands
 cd "$(fork/wt music-assistant)"  # work on a feature (makes the worktree if needed)
 #   ...edit, commit on pr/music-assistant...
+fork/format                      # format the way CI checks (never `dart format lib`)
 fork/check --quick               # upstream's CI checks, there (drop --quick for tests)
 cd ~/www/plezy && fork/rebuild   # rebuild the fork with it
 fork/install                     # release build onto the phone
@@ -34,6 +35,9 @@ fork/rebuild --push              # push features, local and the build to origin
 Catching up with upstream: `fork/rebuild --rebase` rebases every feature and
 `local` on `upstream/main` first. A feature upstream has since taken shrinks
 or empties on rebase; drop it from `fork/features` once it is empty.
+
+`fork/check` on `local` alone fails the analyzer: its on-device tests use the
+features' code. It is only ever applied on top of them, in the build.
 
 A new feature: `fork/wt <name> --new` makes `pr/<name>` on upstream, then add
 a line to `fork/features` (on `local`) to put it in the build.
