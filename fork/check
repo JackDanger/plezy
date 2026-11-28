@@ -4,6 +4,13 @@
 #
 #   fork/check          everything, tests included
 #   fork/check --quick  skip the test suite
+# Run from a copy: a long check must not read a script edited under it.
+if [ -z "${FORK_REEXEC:-}" ]; then
+  here="$(cd "$(dirname "$0")" && pwd)"
+  tmp="$(mktemp -d)"
+  cp -R "$here/." "$tmp/"
+  FORK_REEXEC=1 FORK_REPO="$(git -C "$here" worktree list --porcelain | sed -n '1s/^worktree //p')" exec bash "$tmp/check" "$@"
+fi
 source "$(dirname "$0")/lib.sh"
 
 quick=false
