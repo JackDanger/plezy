@@ -21,7 +21,9 @@ cd "$(git rev-parse --show-toplevel)"
   warn "Not on $BUILD_BRANCH: installing $(git rev-parse --abbrev-ref HEAD) as it is."
 need_space 8
 
-xcrun devicectl list devices 2>/dev/null | grep -q "$DEVICE.*available" ||
+# Read it all first: grep -q stopping early would fail the pipe under pipefail.
+devices="$(xcrun devicectl list devices 2>/dev/null || true)"
+grep -q "$DEVICE.*available" <<<"$devices" ||
   die "The phone ($DEVICE) is not reachable. Unlock it, and have it on the same Wi-Fi or plugged in."
 
 keychains=()
