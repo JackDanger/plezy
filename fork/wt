@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Prints the worktree for a feature (or "local"), making it if needed:
+#
+#   cd "$(fork/wt music-assistant)"
+#   fork/wt carplay --new   start a feature: pr/carplay on upstream/main
+#
+# Worktrees live in $WT_ROOT/<name>. Removing one keeps its branch:
+#   git worktree remove ~/www/plezy-wt/<name>
+source "$(dirname "$0")/lib.sh"
+
+name="${1:-}"
+[ -n "$name" ] || die "usage: fork/wt <feature|local> [--new]"
+if [ "$name" = "$LOCAL_BRANCH" ]; then branch="$LOCAL_BRANCH"; else branch="pr/$name"; fi
+
+existing="$(worktree_of "$branch")"
+if [ -n "$existing" ]; then
+  echo "$existing"
+  exit 0
+fi
+
+if ! g rev-parse -q --verify "refs/heads/$branch" >/dev/null; then
+  [ "${2:-}" = --new ] || die "No branch $branch. To start one: fork/wt $name --new (then add it to fork/features)"
+  g branch -q "$branch" "$UPSTREAM"
+fi
+dir="$WT_ROOT/$name"
+mkdir -p "$WT_ROOT"
+g worktree add -q "$dir" "$branch"
+echo "$dir"

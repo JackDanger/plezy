@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Builds the fork for release and installs it on the phone (the watch app
+# rides along and installs from the phone). Run from the main checkout with
+# the build branch checked out.
+#
+#   fork/install             release build, install, delete the build output
+#   fork/install --keep      keep build/ afterwards (about 5 GB)
+#   PLEZY_DEVICE=<udid> fork/install
+#
+# Signing needs only the login keychain: the bixby-signing keychain, also on
+# the search list, holds an identity whose password prompt stalls the build.
+# The list is narrowed for the build and put back however the build ends.
+source "$(dirname "$0")/lib.sh"
+
+DEVICE="${PLEZY_DEVICE:-00008150-00065CC20A87801C}"
+keep=false
+[ "${1:-}" = --keep ] && keep=true
+
+cd "$(git rev-parse --show-toplevel)"
+[ "$(git rev-parse --abbrev-ref HEAD)" = "$BUILD_BRANCH" ] ||
+  warn "Not on $BUILD_BRANCH: installing $(git rev-parse --abbrev-ref HEAD) as it is."
+need_space 8
+
+xcrun devicectl list devices 2>/dev/null | grep -q "$DEVICE.*available" ||
+  die "The phone ($DEVICE) is not reachable. Unlock it, and have it on the same Wi-Fi or plugged in."
+
+keychains=()
+while IFS= read -r k; do keychains+=("$(echo "$k" | tr -d ' "')"); done < <(security list-keychains -d user)
+restore() { security list-keychains -d user -s "${keychains[@]}"; }
+trap restore EXIT
+security list-keychains -d user -s "$HOME/Library/Keychains/login.keychain-db"
+
+rm -rf build/ios/iphoneos/Plezy.app
+say "Building $(git log -1 --format='%h %s' | cut -c1-70)"
+flutter build ios --release 2>&1 | grep -E '✓ Built|rror|Failed' || true
+[ -d build/ios/iphoneos/Plezy.app ] || die "The build failed; run flutter build ios --release to see why."
+restore
+trap - EXIT
+
+say "Installing on the phone"
+xcrun devicectl device install app --device "$DEVICE" build/ios/iphoneos/Plezy.app >/dev/null
+say "Installed. The watch app follows from the phone; that can take several minutes."
+
+if ! $keep; then
+  rm -rf build "$HOME/Library/Developer/Xcode/DerivedData/"*
+  echo "Build output removed; $(free_gb) GB free."
+fi
