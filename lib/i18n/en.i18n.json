@@ -1228,9 +1228,7 @@
       "birthplace": "Birthplace",
       "dateWithAge": "${date} (age ${age})",
       "dateWithAgeAtDeath": "${date} (aged ${age})"
-    },
-    "recentlyPlayed": "Recently Played",
-    "randomAlbums": "Random Albums"
+    }
   },
   "errors": {
     "searchFailed": "Search failed: ${error}",
@@ -1815,24 +1813,19 @@
     },
     "playOn": "Play on",
     "outputThisDevice": "This device",
-    "outputChooseSpeaker": "Choose speaker",
     "outputAirPlay": "AirPlay",
     "outputAirPlayChoose": "Choose a destination",
     "outputAirPlayActive": "Streaming to ${name}",
     "outputSectionServer": "Music Assistant",
     "outputAirPlaySameSpeakerNote": "The same speaker can appear in both. Via AirPlay your phone is the source; via Music Assistant it is not.",
-    "outputSpeakers": "Speakers",
-    "outputUnavailable": "Unavailable",
     "outputNoneFound": "No speakers found",
     "outputNoneFoundDetail": "Connect a Music Assistant server to play to Sonos and other speakers.",
-    "outputGroup": "Group",
     "outputGroupAction": "Play on several speakers",
     "outputGroupPickTwo": "Choose at least two",
     "outputGroupPlay": "Play on ${n} speakers",
     "outputGroupRefused": "${names} can’t play in sync with the others. Untick it and try again.",
     "outputGroupNeedsAdmin": "Creating a speaker group takes a Music Assistant admin account. Sign in with one, or create the group in Music Assistant.",
     "outputGroupFailed": "Couldn’t group those speakers: ${error}",
-    "outputPlayingElsewhere": "Playing something else",
     "outputServerUnreachable": "Server not responding"
   },
   "watchTogether": {

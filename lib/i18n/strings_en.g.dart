@@ -3371,12 +3371,6 @@ class Translations$discover$en {
 	);
 
 	late final Translations$discover$person$en person = Translations$discover$person$en.internal(_root);
-
-	/// en: 'Recently Played'
-	String get recentlyPlayed => 'Recently Played';
-
-	/// en: 'Random Albums'
-	String get randomAlbums => 'Random Albums';
 }
 
 // Path: errors
@@ -4436,9 +4430,6 @@ class Translations$music$en {
 	/// en: 'This device'
 	String get outputThisDevice => 'This device';
 
-	/// en: 'Choose speaker'
-	String get outputChooseSpeaker => 'Choose speaker';
-
 	/// en: 'AirPlay'
 	String get outputAirPlay => 'AirPlay';
 
@@ -4454,20 +4445,11 @@ class Translations$music$en {
 	/// en: 'The same speaker can appear in both. Via AirPlay your phone is the source; via Music Assistant it is not.'
 	String get outputAirPlaySameSpeakerNote => 'The same speaker can appear in both. Via AirPlay your phone is the source; via Music Assistant it is not.';
 
-	/// en: 'Speakers'
-	String get outputSpeakers => 'Speakers';
-
-	/// en: 'Unavailable'
-	String get outputUnavailable => 'Unavailable';
-
 	/// en: 'No speakers found'
 	String get outputNoneFound => 'No speakers found';
 
 	/// en: 'Connect a Music Assistant server to play to Sonos and other speakers.'
 	String get outputNoneFoundDetail => 'Connect a Music Assistant server to play to Sonos and other speakers.';
-
-	/// en: 'Group'
-	String get outputGroup => 'Group';
 
 	/// en: 'Play on several speakers'
 	String get outputGroupAction => 'Play on several speakers';
@@ -4486,9 +4468,6 @@ class Translations$music$en {
 
 	/// en: 'Couldn’t group those speakers: ${error}'
 	String outputGroupFailed({required Object error}) => 'Couldn’t group those speakers: ${error}';
-
-	/// en: 'Playing something else'
-	String get outputPlayingElsewhere => 'Playing something else';
 
 	/// en: 'Server not responding'
 	String get outputServerUnreachable => 'Server not responding';
@@ -9412,8 +9391,6 @@ extension on Translations {
 			'discover.person.birthplace' => 'Birthplace',
 			'discover.person.dateWithAge' => ({required Object date, required Object age}) => '${date} (age ${age})',
 			'discover.person.dateWithAgeAtDeath' => ({required Object date, required Object age}) => '${date} (aged ${age})',
-			'discover.recentlyPlayed' => 'Recently Played',
-			'discover.randomAlbums' => 'Random Albums',
 			'errors.searchFailed' => ({required Object error}) => 'Search failed: ${error}',
 			'errors.searchUnavailable' => 'Search could not reach any media server.',
 			'errors.connectionTimeout' => ({required Object context}) => 'Connection timeout while loading ${context}',
@@ -9815,10 +9792,10 @@ extension on Translations {
 			'liveTv.recordNotAvailable' => 'Recording not available for this program',
 			'liveTv.recordingCancelled' => 'Recording canceled',
 			'liveTv.recordingRuleDeleted' => 'Recording rule deleted',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.processRecordingRules' => 'Re-evaluate rules',
 			'liveTv.recordingInProgress' => 'Recording now',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordingsCount' => ({required Object count}) => '${count} scheduled',
 			'liveTv.editRule' => 'Edit rule',
 			'liveTv.editRuleAction' => 'Edit',
@@ -9920,24 +9897,19 @@ extension on Translations {
 			'music.discography.compilations' => 'Compilations',
 			'music.playOn' => 'Play on',
 			'music.outputThisDevice' => 'This device',
-			'music.outputChooseSpeaker' => 'Choose speaker',
 			'music.outputAirPlay' => 'AirPlay',
 			'music.outputAirPlayChoose' => 'Choose a destination',
 			'music.outputAirPlayActive' => ({required Object name}) => 'Streaming to ${name}',
 			'music.outputSectionServer' => 'Music Assistant',
 			'music.outputAirPlaySameSpeakerNote' => 'The same speaker can appear in both. Via AirPlay your phone is the source; via Music Assistant it is not.',
-			'music.outputSpeakers' => 'Speakers',
-			'music.outputUnavailable' => 'Unavailable',
 			'music.outputNoneFound' => 'No speakers found',
 			'music.outputNoneFoundDetail' => 'Connect a Music Assistant server to play to Sonos and other speakers.',
-			'music.outputGroup' => 'Group',
 			'music.outputGroupAction' => 'Play on several speakers',
 			'music.outputGroupPickTwo' => 'Choose at least two',
 			'music.outputGroupPlay' => ({required Object n}) => 'Play on ${n} speakers',
 			'music.outputGroupRefused' => ({required Object names}) => '${names} can’t play in sync with the others. Untick it and try again.',
 			'music.outputGroupNeedsAdmin' => 'Creating a speaker group takes a Music Assistant admin account. Sign in with one, or create the group in Music Assistant.',
 			'music.outputGroupFailed' => ({required Object error}) => 'Couldn’t group those speakers: ${error}',
-			'music.outputPlayingElsewhere' => 'Playing something else',
 			'music.outputServerUnreachable' => 'Server not responding',
 			'watchTogether.title' => 'Watch Together',
 			'watchTogether.description' => 'Watch content in sync with friends and family',
@@ -10329,8 +10301,6 @@ extension on Translations {
 			'performanceOverlay.aspect' => 'Aspect',
 			'performanceOverlay.rotation' => 'Rotation',
 			'performanceOverlay.dvSource' => 'DV Source',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.dvPath' => 'DV Path',
 			'performanceOverlay.dvRouteDecoder' => 'Dolby Vision decoder',
 			'performanceOverlay.dvRouteDecoderP81' => 'Dolby Vision decoder (P7→8.1)',
@@ -10338,6 +10308,8 @@ extension on Translations {
 			'performanceOverlay.dvRouteBaseLayerHdr10' => 'HDR10 base layer',
 			'performanceOverlay.dvRouteBaseLayerHlg' => 'HLG base layer',
 			'performanceOverlay.dvRouteBaseLayerSdr' => 'SDR base layer',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.dvRouteReshaped' => 'RPU reshaped (gpu-next)',
 			'performanceOverlay.p7Conversion' => 'P7 Conv',
 			'performanceOverlay.sampleRate' => 'Sample Rate',

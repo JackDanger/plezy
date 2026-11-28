@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import '../../services/music/remote_volume_buttons.dart';
+import '../app_icon.dart';
 
 /// Shows the speaker's level for a moment after each hardware volume press.
 ///
@@ -64,10 +66,10 @@ class _RemoteVolumeHudState extends State<RemoteVolumeHud> {
     final theme = Theme.of(context);
     final level = press.level.round();
     final icon = level == 0
-        ? Icons.volume_off_rounded
+        ? Symbols.volume_off_rounded
         : level < 50
-        ? Icons.volume_down_rounded
-        : Icons.volume_up_rounded;
+        ? Symbols.volume_down_rounded
+        : Symbols.volume_up_rounded;
 
     return IgnorePointer(
       child: SafeArea(
@@ -92,7 +94,7 @@ class _RemoteVolumeHudState extends State<RemoteVolumeHud> {
                         width: 220,
                         child: Row(
                           children: [
-                            Icon(icon, size: 20, color: theme.colorScheme.onInverseSurface),
+                            AppIcon(icon, fill: 1, size: 20, color: theme.colorScheme.onInverseSurface),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
