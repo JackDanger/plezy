@@ -44,7 +44,17 @@ unused() { # code|files
   }
 }
 
-step "pub get" flutter pub get
+pub_get_all() {
+  flutter pub get
+  # The vendored plugins are analyzed too, so they need their packages.
+  local p
+  for p in packages/*/pubspec.yaml; do
+    [ -f "$p" ] || continue
+    (cd "$(dirname "$p")" && flutter pub get)
+  done
+}
+
+step "pub get" pub_get_all
 step "generated files" scripts/codegen.sh --check
 step "translations" python3 scripts/checks/clean_translations.py --check --strict
 step "script guards" bash scripts/ci_guard_checks.sh
