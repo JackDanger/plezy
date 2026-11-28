@@ -58,6 +58,41 @@ while read -r name _ _ _; do
   g rev-parse -q --verify "refs/heads/pr/$name" >/dev/null || die "fork/features lists $name, but there is no branch pr/$name"
 done < <(printf '%s\n' "${FEATURES[@]}")
 
+# Settles what can be settled in a merge, rebase or cherry-pick stopped in the
+# current directory: generated files are rebuilt from their sources, and the
+# Xcode project keeps both sides (features only add to it; plutil checks it).
+# True once nothing is left unmerged.
+settle_conflicts() {
+  local f
+  while IFS= read -r f; do
+    case "$f" in
+      *.g.dart)
+        git checkout -q --ours -- "$f" 2>/dev/null || true
+        git add -- "$f"
+        ;;
+      *.pbxproj)
+        sed -i '' -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' "$f"
+        plutil -lint -s "$f" || return 1
+        git add -- "$f"
+        ;;
+    esac
+  done < <(git diff --name-only --diff-filter=U)
+  [ -z "$(git diff --name-only --diff-filter=U)" ] || return 1
+
+  # Whatever rerere or the step above left in generated files, rebuild them:
+  # just the translations when only those are involved, which is quick.
+  local generated
+  generated="$(git diff --cached --name-only HEAD | grep '\.g\.dart$' || true)"
+  [ -n "$generated" ] || return 0
+  flutter pub get >/dev/null 2>&1 || return 1
+  if grep -qv '^lib/i18n/' <<<"$generated"; then
+    scripts/codegen.sh >/dev/null 2>&1 || return 1
+  else
+    dart run slang >/dev/null 2>&1 || return 1
+  fi
+  git add -A -- lib
+}
+
 # --- Rebase -------------------------------------------------------------------
 
 # Rebase [branch] onto [onto], in its worktree if it has one (it must be clean),
@@ -77,8 +112,24 @@ rebase_branch() { # branch onto stacked
   before="$(git -C "$dir" rev-parse HEAD)"
   local args=("$onto")
   $stacked && args=(--fork-point "$onto")
-  if ! git_rr -C "$dir" rebase -q "${args[@]}"; then
-    die "Rebasing $branch onto $onto stopped on a conflict in $dir.
+  if ! git_rr -C "$dir" rebase -q "${args[@]}" >/dev/null 2>&1; then
+    (
+      cd "$dir"
+      in_rebase() { [ -d "$(git rev-parse --git-path rebase-merge)" ] || [ -d "$(git rev-parse --git-path rebase-apply)" ]; }
+      while in_rebase; do
+        stopped="$(git rev-parse -q --verify REBASE_HEAD || true)"
+        settle_conflicts || exit 1
+        if git diff --cached --quiet; then
+          git_rr rebase --skip >/dev/null 2>&1 || true
+        else
+          GIT_EDITOR=true git_rr rebase --continue >/dev/null 2>&1 || true
+        fi
+        # Still stopped on the same commit: nothing more this can do.
+        in_rebase && [ "$(git rev-parse -q --verify REBASE_HEAD || true)" = "$stopped" ] && exit 1
+      done
+      exit 0
+    ) || die "Rebasing $branch onto $onto stopped on a conflict in $dir:
+$(git -C "$dir" diff --name-only --diff-filter=U | sed 's/^/  /')
 Resolve it there, then: git -C '$dir' rebase --continue
 and run fork/rebuild --rebase again."
   fi
@@ -111,12 +162,6 @@ mkdir -p "$WT_ROOT"
 g worktree add -q --detach "$build_wt" "$UPSTREAM"
 cd "$build_wt"
 
-regenerate() {
-  say "  regenerating generated files"
-  flutter pub get >/dev/null
-  scripts/codegen.sh >/dev/null 2>&1 || die "Regenerating code failed in $build_wt: run scripts/codegen.sh there to see why."
-}
-
 stop_on_conflict() { # what
   die "$1 stopped on a conflict in $build_wt:
 $(git diff --name-only --diff-filter=U | sed 's/^/  /')
@@ -125,41 +170,25 @@ Resolve it there, git add the files and git commit --no-edit
 }
 
 say "Merging features into $UPSTREAM ($(git rev-parse --short HEAD))"
-merged=()
 while read -r name _ _ build; do
   [ "$build" = yes ] || {
     echo "  pr/$name: left out (build: $build)"
     continue
   }
   if ! git_rr merge -q --no-ff --no-edit -m "Merge pr/$name into $BUILD_BRANCH" "pr/$name" >/dev/null 2>&1; then
-    # rerere may have resolved some; generated files are rebuilt from sources.
-    while IFS= read -r f; do
-      case "$f" in
-        *.g.dart) git checkout -q --ours -- "$f" && git add -- "$f" ;;
-        # Features add files, so both sides of an Xcode project conflict are
-        # additions: keep both. The plutil check below catches it if not.
-        *.pbxproj)
-          sed -i '' -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' "$f"
-          plutil -lint -s "$f" || stop_on_conflict "Merging pr/$name (keeping both sides of $f did not parse)"
-          git add -- "$f"
-          ;;
-      esac
-    done < <(git diff --name-only --diff-filter=U)
-    [ -z "$(git diff --name-only --diff-filter=U)" ] || stop_on_conflict "Merging pr/$name"
-    regenerate
-    git add -A lib
+    settle_conflicts || stop_on_conflict "Merging pr/$name"
     git commit -q --no-edit
+    echo "  (settled conflicts in generated files or the Xcode project)"
   fi
-  merged+=("$name")
   echo "  pr/$name"
 done < <(printf '%s\n' "${FEATURES[@]}")
 
 say "Applying $LOCAL_BRANCH"
 for c in $(git rev-list --reverse "$UPSTREAM..$LOCAL_BRANCH"); do
-  git_rr cherry-pick "$c" >/dev/null 2>&1 || {
-    [ -z "$(git diff --name-only --diff-filter=U)" ] && git -c core.editor=true cherry-pick --continue >/dev/null 2>&1 ||
+  if ! git_rr cherry-pick "$c" >/dev/null 2>&1; then
+    settle_conflicts && GIT_EDITOR=true git cherry-pick --continue >/dev/null 2>&1 ||
       stop_on_conflict "Applying $(git log -1 --format=%s "$c")"
-  }
+  fi
   echo "  $(git log -1 --format=%s "$c")"
 done
 
