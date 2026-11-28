@@ -79,10 +79,16 @@ settle_conflicts() {
   done < <(git diff --name-only --diff-filter=U)
   [ -z "$(git diff --name-only --diff-filter=U)" ] || return 1
 
-  # Whatever rerere or the step above left in generated files, rebuild them:
-  # just the translations when only those are involved, which is quick.
-  local generated
-  generated="$(git diff --cached --name-only HEAD | grep '\.g\.dart$' || true)"
+  # Rebuild generated files whenever the incoming side changed any (taking
+  # ours above leaves them equal to HEAD, so the index cannot tell): just the
+  # translations when only those are involved, which is quick.
+  local incoming generated ref
+  for ref in MERGE_HEAD REBASE_HEAD CHERRY_PICK_HEAD; do
+    incoming="$(git rev-parse -q --verify "$ref" || true)"
+    [ -n "$incoming" ] && break
+  done
+  [ -n "$incoming" ] || return 0
+  generated="$(git diff --name-only "HEAD...$incoming" | grep '\.g\.dart$' || true)"
   [ -n "$generated" ] || return 0
   flutter pub get >/dev/null 2>&1 || return 1
   if grep -qv '^lib/i18n/' <<<"$generated"; then
