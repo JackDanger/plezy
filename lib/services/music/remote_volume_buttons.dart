@@ -94,6 +94,7 @@ class RemoteVolumeButtons {
   Future<void> _begin() async {
     _watching = true;
     _device.onSystemVolumeChanged = _onSystemVolume;
+    _device.onVolumeButtonsReclaimed = _reclaim;
     await _device.startVolumeButtonWatch();
     _lastSeen = await _device.getMediaVolume() ?? pinnedSystemVolume;
     await _pin();
@@ -105,7 +106,18 @@ class RemoteVolumeButtons {
     _watching = false;
     _sentLevel = null;
     _device.onSystemVolumeChanged = null;
+    _device.onVolumeButtonsReclaimed = null;
     await _device.stopVolumeButtonWatch();
+  }
+
+  /// Back from another app: its volume is not the pin, so read it before the
+  /// first press is measured, then pin again.
+  Future<void> _reclaim() async {
+    if (!_watching) return;
+    _sentLevel = null;
+    _pinned = false;
+    _lastSeen = await _device.getMediaVolume() ?? _lastSeen;
+    if (_watching) await _pin();
   }
 
   Future<void> _pin() async {

@@ -153,6 +153,38 @@ void main() {
     expect(playback.volume, closeTo(40, 0.01), reason: 'down the same distance returns where it started');
   });
 
+  test('back from another app, the volume it left is pinned again, not sent to the speaker', () async {
+    final outputs = _FakeOutputs(_speaker);
+    final buttons = build(outputs);
+    addTearDown(buttons.dispose);
+    await Future<void>.delayed(Duration.zero);
+    device.pinned.clear();
+
+    // Another app was in front: its presses never reached Plezy, and it left
+    // the phone far from the pin.
+    device.current = 0.9;
+    device.onVolumeButtonsReclaimed!();
+    await Future<void>.delayed(Duration.zero);
+    expect(device.pinned, [RemoteVolumeButtons.pinnedSystemVolume]);
+    expect(playback.sent, isEmpty);
+
+    device.press(RemoteVolumeButtons.pinnedSystemVolume + 0.0625);
+    await Future<void>.delayed(Duration.zero);
+    expect(playback.volume, closeTo(46.25, 0.01), reason: 'one step, measured from the pin');
+  });
+
+  test('stops listening for the buttons coming back once the speaker is deselected', () async {
+    final outputs = _FakeOutputs(_speaker);
+    final buttons = build(outputs);
+    addTearDown(buttons.dispose);
+    await Future<void>.delayed(Duration.zero);
+    expect(device.onVolumeButtonsReclaimed, isNotNull);
+
+    outputs.choose(MusicOutput.thisDevice);
+    await Future<void>.delayed(Duration.zero);
+    expect(device.onVolumeButtonsReclaimed, isNull);
+  });
+
   test('restoring the pin is not read as another press', () async {
     final outputs = _FakeOutputs(_speaker);
     final buttons = build(outputs);

@@ -27,6 +27,11 @@ class DeviceAdjustmentService {
   /// from the hardware buttons. Null to stop listening.
   void Function(double volume)? onSystemVolumeChanged;
 
+  /// Called when the volume buttons come back to this app (it returned to the
+  /// foreground, or the phone locked) after another app had them. The system
+  /// volume is wherever that app left it.
+  VoidCallback? onVolumeButtonsReclaimed;
+
   /// Start reporting system volume changes to [onSystemVolumeChanged].
   Future<void> startVolumeButtonWatch() async {
     _ensureVolumeHandler();
@@ -82,9 +87,13 @@ class DeviceAdjustmentService {
     if (_volumeHandlerInstalled) return;
     _volumeHandlerInstalled = true;
     _channel.setMethodCallHandler((call) async {
-      if (call.method != 'onSystemVolumeChanged') return null;
-      final value = call.arguments;
-      if (value is num) onSystemVolumeChanged?.call(value.toDouble());
+      switch (call.method) {
+        case 'onSystemVolumeChanged':
+          final value = call.arguments;
+          if (value is num) onSystemVolumeChanged?.call(value.toDouble());
+        case 'onVolumeButtonsReclaimed':
+          onVolumeButtonsReclaimed?.call();
+      }
       return null;
     });
   }

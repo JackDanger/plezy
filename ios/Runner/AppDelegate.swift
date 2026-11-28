@@ -2,6 +2,7 @@ import Flutter
 import UIKit
 import AVFoundation
 import MediaPlayer
+import notify
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -23,6 +24,14 @@ import MediaPlayer
   /// handset's own level never drifts.
   private var volumeObservation: NSKeyValueObservation?
   private var volumeWatchActive = false
+
+  /// The buttons belong to the speaker only while Plezy is on screen or the
+  /// phone is locked. With another app in front they are that app's: a press
+  /// must neither move the speaker nor have the pin snap the phone's volume
+  /// back under that app.
+  private var ownsVolumeButtons = true
+  private var lockStateToken: Int32 = NOTIFY_TOKEN_INVALID
+  private var foregroundObservers: [NSObjectProtocol] = []
   private weak var volumeSlider: UISlider?
 
   /// Loops silence while a speaker in another room plays, so iOS treats this
@@ -215,9 +224,12 @@ import MediaPlayer
     volumeWatchActive = true
     let session = AVAudioSession.sharedInstance()
     try? session.setActive(true)
+    watchVolumeButtonOwnership()
     volumeObservation = session.observe(\.outputVolume, options: [.new]) { [weak self] _, change in
       guard let self, let value = change.newValue else { return }
       DispatchQueue.main.async {
+        self.updateVolumeButtonOwnership()
+        guard self.ownsVolumeButtons else { return }
         self.deviceAdjustmentChannel?.invokeMethod("onSystemVolumeChanged", arguments: Double(value))
       }
     }
@@ -227,6 +239,54 @@ import MediaPlayer
     volumeObservation?.invalidate()
     volumeObservation = nil
     volumeWatchActive = false
+    foregroundObservers.forEach(NotificationCenter.default.removeObserver)
+    foregroundObservers.removeAll()
+    if lockStateToken != NOTIFY_TOKEN_INVALID {
+      notify_cancel(lockStateToken)
+      lockStateToken = NOTIFY_TOKEN_INVALID
+    }
+  }
+
+  /// Follows the app moving between foreground and background, and the phone
+  /// locking. SpringBoard posts `lockstate` on lock and unlock; its state is
+  /// nonzero while locked. Should a release stop posting it, the buttons fall
+  /// back to driving the speaker only while Plezy is on screen.
+  private func watchVolumeButtonOwnership() {
+    let center = NotificationCenter.default
+    for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willEnterForegroundNotification] {
+      foregroundObservers.append(
+        center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+          self?.updateVolumeButtonOwnership()
+        }
+      )
+    }
+    if lockStateToken == NOTIFY_TOKEN_INVALID {
+      notify_register_dispatch("com.apple.springboard.lockstate", &lockStateToken, .main) { [weak self] _ in
+        self?.updateVolumeButtonOwnership()
+      }
+    }
+    ownsVolumeButtons = currentlyOwnsVolumeButtons()
+  }
+
+  private var phoneIsLocked: Bool {
+    guard lockStateToken != NOTIFY_TOKEN_INVALID else { return false }
+    var state: UInt64 = 0
+    return notify_get_state(lockStateToken, &state) == NOTIFY_STATUS_OK && state != 0
+  }
+
+  private func currentlyOwnsVolumeButtons() -> Bool {
+    UIApplication.shared.applicationState != .background || phoneIsLocked
+  }
+
+  /// On taking the buttons back, the phone's volume is wherever the other
+  /// app left it: Dart pins it again before reading presses from it.
+  private func updateVolumeButtonOwnership() {
+    let owns = currentlyOwnsVolumeButtons()
+    guard owns != ownsVolumeButtons else { return }
+    ownsVolumeButtons = owns
+    if owns, volumeWatchActive {
+      deviceAdjustmentChannel?.invokeMethod("onVolumeButtonsReclaimed", arguments: nil)
+    }
   }
 
   private func startNowPlayingKeepAlive() {
