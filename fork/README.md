@@ -38,6 +38,14 @@ or empties on rebase; drop it from `fork/features` once it is empty.
 A new feature: `fork/wt <name> --new` makes `pr/<name>` on upstream, then add
 a line to `fork/features` (on `local`) to put it in the build.
 
+## Offering a feature upstream
+
+Upstream asks for an issue before a large PR. On the feature's branch, run
+`python3 scripts/checks/clean_translations.py` to copy new English strings into
+every locale (upstream's CI wants them; the branches leave it out so features
+do not conflict in 22 locale files), regenerate with `dart run slang`, and
+`fork/check` there.
+
 ## When a rebuild stops
 
 It stops in the worktree with the conflict and says what to do: resolve,
