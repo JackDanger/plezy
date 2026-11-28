@@ -309,6 +309,17 @@ void main() {
     expect(notifications, greaterThan(0));
   });
 
+  test('a local engine it does not own outlives it', () async {
+    final shared = _RecordingEngine('shared');
+    RoutedMusicPlaybackService(
+      local: shared,
+      ownsLocal: false,
+      outputs: outputs,
+      remoteFactory: (output) => _RecordingEngine(output.name),
+    ).dispose();
+    expect(shared.disposed, isFalse, reason: 'its own provider disposes of it');
+  });
+
   test('disposing takes both engines with it', () async {
     await outputs.select(speaker);
     await pumpEventQueue();

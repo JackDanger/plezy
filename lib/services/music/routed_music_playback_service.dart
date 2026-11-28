@@ -43,8 +43,14 @@ import 'music_playback_service.dart';
 class RoutedMusicPlaybackService extends MusicPlaybackService {
   /// Private-named formals: callers pass `local:`, `outputs:` and
   /// `remoteFactory:`, matching the pattern already used by
-  /// [MusicPlaybackServiceImpl].
-  RoutedMusicPlaybackService({required this._local, required this._outputs, required this._remoteFactory}) {
+  /// [MusicPlaybackServiceImpl]. `ownsLocal: false` leaves disposing [_local]
+  /// to whoever made it (its own provider, in a profile session).
+  RoutedMusicPlaybackService({
+    required this._local,
+    required this._outputs,
+    required this._remoteFactory,
+    this._ownsLocal = true,
+  }) {
     _active = _local;
     _attach(_local);
     _outputs.addListener(_onOutputChanged);
@@ -54,6 +60,7 @@ class RoutedMusicPlaybackService extends MusicPlaybackService {
   }
 
   final MusicPlaybackService _local;
+  final bool _ownsLocal;
   final MusicOutputController _outputs;
   final MusicPlaybackService Function(MusicOutput output) _remoteFactory;
 
@@ -314,7 +321,7 @@ class RoutedMusicPlaybackService extends MusicPlaybackService {
     unawaited(_errors.close());
     _volume.dispose();
     _remote?.dispose();
-    _local.dispose();
+    if (_ownsLocal) _local.dispose();
     super.dispose();
   }
 }
