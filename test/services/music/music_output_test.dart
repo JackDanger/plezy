@@ -60,8 +60,19 @@ void main() {
       expect(output.supportsSeek, isFalse);
     });
 
-    test('a group is marked as one', () {
-      expect(MusicOutput.fromPlayer(_player(childs: ['a']), serverId: 's').isGroup, isTrue);
+    test('a group player is marked as one, a room leading others is not', () {
+      const group = MaPlayer(
+        playerId: 'syncgroup_x',
+        name: 'Kitchen + Den',
+        provider: 'sync_group',
+        available: true,
+        powered: true,
+        state: MaPlayerState.idle,
+        volumeLevel: 0,
+        isGroupPlayer: true,
+      );
+      expect(MusicOutput.fromPlayer(group, serverId: 's').isGroup, isTrue);
+      expect(MusicOutput.fromPlayer(_player(childs: ['a']), serverId: 's').isGroup, isFalse);
     });
 
     test('thisDevice is local and always available', () {

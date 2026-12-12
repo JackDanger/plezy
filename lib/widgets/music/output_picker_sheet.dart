@@ -242,7 +242,11 @@ class _OutputPickerSheetState extends State<OutputPickerSheet> {
                 for (final output in remote)
                   _OutputTile(
                     title: output.name,
-                    subtitle: output.unavailableReason,
+                    subtitle:
+                        output.unavailableReason ??
+                        (output.groupedWith.isEmpty
+                            ? null
+                            : t.music.outputGroupedWith(rooms: output.groupedWith.join(', '))),
                     selected: controller?.selected.id == output.id,
                     icon: output.isGroup ? Symbols.speaker_group_rounded : Symbols.speaker_rounded,
                     enabled: output.available,

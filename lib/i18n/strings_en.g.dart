@@ -4471,6 +4471,9 @@ class Translations$music$en {
 
 	/// en: 'Server not responding'
 	String get outputServerUnreachable => 'Server not responding';
+
+	/// en: 'With ${rooms}'
+	String outputGroupedWith({required Object rooms}) => 'With ${rooms}';
 }
 
 // Path: watchTogether
@@ -9911,6 +9914,7 @@ extension on Translations {
 			'music.outputGroupNeedsAdmin' => 'Creating a speaker group takes a Music Assistant admin account. Sign in with one, or create the group in Music Assistant.',
 			'music.outputGroupFailed' => ({required Object error}) => 'Couldn’t group those speakers: ${error}',
 			'music.outputServerUnreachable' => 'Server not responding',
+			'music.outputGroupedWith' => ({required Object rooms}) => 'With ${rooms}',
 			'watchTogether.title' => 'Watch Together',
 			'watchTogether.description' => 'Watch content in sync with friends and family',
 			'watchTogether.createRoom' => 'Create Room',
@@ -10307,9 +10311,9 @@ extension on Translations {
 			'performanceOverlay.dvRouteBaseLayer' => 'Base layer',
 			'performanceOverlay.dvRouteBaseLayerHdr10' => 'HDR10 base layer',
 			'performanceOverlay.dvRouteBaseLayerHlg' => 'HLG base layer',
-			'performanceOverlay.dvRouteBaseLayerSdr' => 'SDR base layer',
 			_ => null,
 		} ?? switch (path) {
+			'performanceOverlay.dvRouteBaseLayerSdr' => 'SDR base layer',
 			'performanceOverlay.dvRouteReshaped' => 'RPU reshaped (gpu-next)',
 			'performanceOverlay.p7Conversion' => 'P7 Conv',
 			'performanceOverlay.sampleRate' => 'Sample Rate',

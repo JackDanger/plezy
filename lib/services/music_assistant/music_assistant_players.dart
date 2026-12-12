@@ -127,20 +127,6 @@ class MaPlayer {
   /// Whether this room can join others in a sync group.
   bool get supportsGrouping => !isGroupPlayer && supportedFeatures.contains('set_members');
 
-  /// Driven by another player, so not a destination of its own.
-  ///
-  /// Belonging to a group is not enough: the leader belongs to it too, and
-  /// reports the group's id exactly as its members do. Only a member lacks
-  /// children of its own.
-  bool get isFollower {
-    final leader = syncedTo;
-    if (leader != null && leader.isNotEmpty && leader != playerId) return true;
-    final group = activeGroup;
-    if (group == null || group.isEmpty) return false;
-    if (group == playerId) return false;
-    return !isGroup;
-  }
-
   bool get supportsVolume => supportedFeatures.contains('volume_set');
 
   bool get supportsSeek => supportedFeatures.contains('seek');
@@ -445,6 +431,15 @@ class MusicAssistantPlayers {
     }
     return group;
   }
+
+  /// Take [playerId] out of whatever it is grouped with, so it plays alone.
+  ///
+  /// One command for every kind of group, measured against 2.10.9's
+  /// `cmd_ungroup`: a member of a dynamic sync group is removed from it and the
+  /// rest play on; a Sonos follower leaves its leader; a leader hands the group
+  /// to another room. A static sync group cannot lose one member, so the server
+  /// stops the whole group instead. A room in no group is left alone.
+  Future<void> ungroup(String playerId) => _api.sendCommand('players/cmd/ungroup', args: {'player_id': playerId});
 
   MaPlayer? _syncGroupIn(List<MaPlayer> all, Set<String> memberIds) {
     for (final player in all) {

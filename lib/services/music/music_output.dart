@@ -44,6 +44,11 @@ class MusicOutput {
   /// True when this is a Sonos (or other) group rather than a single room.
   final bool isGroup;
 
+  /// The other rooms this one is playing in sync with, by name; empty when it
+  /// plays alone. Choosing a room that has some takes it out of their group
+  /// first: see [MusicOutputController.select].
+  final List<String> groupedWith;
+
   const MusicOutput({
     required this.id,
     required this.name,
@@ -56,6 +61,7 @@ class MusicOutput {
     this.supportsNextPrevious = true,
     this.volume,
     this.isGroup = false,
+    this.groupedWith = const [],
   });
 
   /// Sentinel id for the phone/tablet the app is running on.
@@ -74,7 +80,7 @@ class MusicOutput {
   /// [serverId] is threaded in rather than read off the player because the
   /// wire object does not carry it — the server is implied by which socket
   /// answered.
-  factory MusicOutput.fromPlayer(MaPlayer player, {required String serverId}) {
+  factory MusicOutput.fromPlayer(MaPlayer player, {required String serverId, List<String> groupedWith = const []}) {
     final busySource = player.hasForeignSource ? player.activeSource : null;
     // Availability is the server's word, and a foreign source is a *reason*
     // rather than a second verdict: a Sonos playing Spotify still reports
@@ -93,7 +99,10 @@ class MusicOutput {
       supportsSeek: player.supportsSeek,
       supportsNextPrevious: player.supportsNextPrevious,
       volume: player.volumeLevel,
-      isGroup: player.isGroup,
+      // A room leading other rooms is still a room here: they are listed
+      // with it, and choosing it means that room alone.
+      isGroup: player.isGroupPlayer,
+      groupedWith: groupedWith,
     );
   }
 
@@ -109,6 +118,7 @@ class MusicOutput {
     supportsNextPrevious: supportsNextPrevious,
     volume: volume ?? this.volume,
     isGroup: isGroup,
+    groupedWith: groupedWith,
   );
 
   @override

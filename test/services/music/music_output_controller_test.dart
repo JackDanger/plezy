@@ -54,10 +54,13 @@ void main() {
     addTearDown(link.dispose);
   });
 
-  test('offers neither a synced follower nor a player the server hides', () async {
+  test('offers a synced follower with its group, but not a player the server hides', () async {
     server.responder = (command, args) => command == 'players/all'
         ? [
-            _sonos(id: 'RINCON_LEADER', name: 'Kitchen'),
+            {
+              ..._sonos(id: 'RINCON_LEADER', name: 'Kitchen'),
+              'group_members': ['RINCON_LEADER', 'RINCON_FOLLOWER'],
+            },
             {
               ..._sonos(id: 'RINCON_FOLLOWER', name: 'Dining Room', activeSource: 'RINCON_LEADER'),
               'synced_to': 'RINCON_LEADER',
@@ -69,7 +72,12 @@ void main() {
 
     final controller = await build();
 
-    expect(controller.outputs.where((output) => output.isRemote).map((output) => output.name), ['Kitchen']);
+    final remote = controller.outputs.where((output) => output.isRemote);
+    expect(remote.map((output) => output.name), ['Kitchen', 'Dining Room']);
+    expect(remote.map((output) => output.groupedWith), [
+      ['Dining Room'],
+      ['Kitchen'],
+    ]);
   });
 
   group('sync groups', () {
@@ -90,7 +98,7 @@ void main() {
       'group_volume': 30,
     };
 
-    test('a playing group replaces its rooms in the list, and they stay available to regroup', () async {
+    test('a playing group is listed with its rooms, each of which can still be chosen alone', () async {
       server.responder = (command, args) => command == 'players/all'
           ? [
               room('A', 'Kitchen', activeGroup: 'syncgroup_abc', members: ['A', 'B']),
@@ -102,11 +110,43 @@ void main() {
 
       final controller = await build();
 
-      expect(controller.outputs.where((output) => output.isRemote).map((output) => output.name), [
-        'Attic',
-        'Kitchen + Den',
+      final remote = controller.outputs.where((output) => output.isRemote).toList();
+      expect(remote.map((output) => output.name), ['Kitchen', 'Den', 'Attic', 'Kitchen + Den']);
+      expect(remote.map((output) => output.isGroup), [false, false, false, true]);
+      expect(remote.map((output) => output.groupedWith), [
+        ['Den'],
+        ['Kitchen'],
+        <String>[],
+        <String>[],
       ]);
       expect(controller.groupableRooms.map((room) => room.name), ['Kitchen', 'Den', 'Attic']);
+    });
+
+    test('choosing a grouped room takes it out of the group first', () async {
+      server.responder = (command, args) => command == 'players/all'
+          ? [
+              room('A', 'Kitchen', activeGroup: 'syncgroup_abc', members: ['A', 'B']),
+              room('B', 'Den', activeGroup: 'syncgroup_abc', syncedTo: 'A'),
+              syncGroup(['A', 'B']),
+            ]
+          : null;
+      final controller = await build();
+
+      await controller.select(controller.outputs.firstWhere((output) => output.name == 'Den'));
+
+      final ungroup = server.requests.where((request) => request['command'] == 'players/cmd/ungroup');
+      expect(ungroup.map((request) => (request['args'] as Map)['player_id']), ['B']);
+      expect(controller.selected.playerId, 'B');
+    });
+
+    test('choosing a room on its own sends no ungroup', () async {
+      server.responder = (command, args) => command == 'players/all' ? [room('C', 'Attic')] : null;
+      final controller = await build();
+
+      await controller.select(controller.outputs.firstWhere((output) => output.name == 'Attic'));
+
+      expect(server.countOf('players/cmd/ungroup'), 0);
+      expect(controller.selected.playerId, 'C');
     });
 
     test('selectGroup moves the selection onto the group', () async {
@@ -204,7 +244,7 @@ void main() {
     expect(controller.outputs.map((output) => output.name), contains('Kitchen'));
   });
 
-  test('keeps a group leader — a stereo pair is still a destination', () async {
+  test('lists a group leader and its member, each with the other', () async {
     // The leader reports the group's id as its active group, exactly as its
     // members do, and the old filter matched on that alone. A stereo pair or
     // any grouped room therefore vanished from the list, its owner looked like
@@ -220,19 +260,12 @@ void main() {
           ]
         : null;
     final controller = await build();
-    final names = controller.outputs.map((output) => output.name);
-    expect(names, contains('Downstairs'), reason: 'the leader is a real destination');
-    expect(names, isNot(contains('Kitchen')), reason: 'a follower is driven through it');
-  });
-
-  test('hides a grouped member, which is driven through its leader', () async {
-    server.responder = (command, args) => command == 'players/all'
-        ? [_sonos(id: 'LEADER', name: 'Downstairs'), _sonos(id: 'MEMBER', name: 'Kitchen', activeGroup: 'LEADER')]
-        : null;
-    final controller = await build();
-    final names = controller.outputs.map((output) => output.name);
-    expect(names, contains('Downstairs'));
-    expect(names, isNot(contains('Kitchen')));
+    final remote = controller.outputs.where((output) => output.isRemote);
+    expect(remote.map((output) => output.name), ['Downstairs', 'Kitchen']);
+    expect(remote.map((output) => output.groupedWith), [
+      ['Kitchen'],
+      ['Downstairs'],
+    ]);
   });
 
   test('keeps an unavailable room in the list with its reason', () async {

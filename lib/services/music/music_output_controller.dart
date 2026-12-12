@@ -137,10 +137,7 @@ class MusicOutputController extends ChangeNotifier {
       try {
         final players = await MusicAssistantPlayers(api).players();
         final answered = <MusicOutput>[];
-        final groupIds = {
-          for (final player in players)
-            if (player.isGroupPlayer) player.playerId,
-        };
+        final byId = {for (final player in players) player.playerId: player};
         for (final player in players) {
           // An earlier build registered this device as a player, and the
           // server remembers it. That entry can never be played to, so it is
@@ -150,14 +147,25 @@ class MusicOutputController extends ChangeNotifier {
           if (player.supportsGrouping && player.available) {
             groupable.add(MusicOutput.fromPlayer(player, serverId: serverId));
           }
-          // A sync group's leader looks like a free room, but playing to it
-          // would pull it out of the group.
-          if (groupIds.contains(player.activeGroup)) continue;
-          // A grouped member is driven through its leader; audio sent to it is
-          // immediately overridden. A leader has children, a follower does not.
-          if (player.isFollower) continue;
-          final output = MusicOutput.fromPlayer(player, serverId: serverId);
-          answered.add(player.isGroupPlayer ? output.copyWith(volume: _memberVolume(player, players)) : output);
+          if (player.isGroupPlayer) {
+            answered.add(
+              MusicOutput.fromPlayer(player, serverId: serverId).copyWith(volume: _memberVolume(player, players)),
+            );
+            continue;
+          }
+          // Every room is listed, grouped or not. Hiding a grouped room left
+          // only the group on offer, and once a group had been played the
+          // server keeps it, so a single speaker could no longer be chosen.
+          answered.add(
+            MusicOutput.fromPlayer(
+              player,
+              serverId: serverId,
+              groupedWith: [
+                for (final id in _groupMates(player, byId))
+                  if (byId[id] case final mate?) mate.name,
+              ],
+            ),
+          );
         }
         _lastKnownByServer
           ..clear()
@@ -213,6 +221,22 @@ class MusicOutputController extends ChangeNotifier {
     );
   }
 
+  /// The ids of the rooms [room] is playing in sync with, itself excluded.
+  ///
+  /// 2.10.9 shows a room's group in several ways: `active_group` naming a sync
+  /// group player or the leading room, `synced_to` naming that room, or, on the
+  /// leader, `group_members`. Failing all of those, the leader that lists it.
+  static Set<String> _groupMates(MaPlayer room, Map<String, MaPlayer> byId) {
+    final group =
+        byId[room.activeGroup] ??
+        byId[room.syncedTo] ??
+        (room.groupChilds.isNotEmpty
+            ? room
+            : byId.values.where((player) => player.groupChilds.contains(room.playerId)).firstOrNull);
+    if (group == null) return const {};
+    return {...group.groupChilds, if (!group.isGroupPlayer) group.playerId}..remove(room.playerId);
+  }
+
   /// [group]'s volume, read from its rooms.
   ///
   /// A group that has not played yet reports `group_volume: 0`, measured on
@@ -238,6 +262,18 @@ class MusicOutputController extends ChangeNotifier {
     _chosen = true;
     _storedId = null;
     if (_selected.id == output.id && wasChosen) return;
+    // A room chosen out of a group means that room alone: sent audio as a
+    // follower, its leader would override it at once.
+    final playerId = output.playerId;
+    if (output.groupedWith.isNotEmpty && playerId != null) {
+      try {
+        await musicAssistantPlayersFor(link, output).ungroup(playerId);
+        _requestRefresh();
+      } catch (e, st) {
+        appLogger.w('Could not take ${output.name} out of its group', error: e, stackTrace: st);
+      }
+      if (_disposed) return;
+    }
     _selected = output;
     notifyListeners();
     try {

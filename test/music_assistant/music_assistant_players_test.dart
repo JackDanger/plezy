@@ -97,16 +97,10 @@ void main() {
       expect(player.isGroup, isTrue);
     });
 
-    test('a leader, which lists itself, is a destination', () {
-      final leader = MaPlayer.fromJson(_current(groupMembers: ['RINCON_LEADER', 'B']))!;
-
-      expect(leader.isFollower, isFalse);
-    });
-
-    test('a follower is recognised by synced_to alone', () {
+    test('a follower is not taken over by somebody else', () {
       final follower = MaPlayer.fromJson(_current(id: 'B', syncedTo: 'RINCON_LEADER', activeSource: 'RINCON_LEADER'))!;
 
-      expect(follower.isFollower, isTrue);
+      expect(follower.syncedTo, 'RINCON_LEADER');
       expect(follower.hasForeignSource, isFalse, reason: 'its source is its leader, not somebody else');
     });
 
