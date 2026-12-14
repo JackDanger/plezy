@@ -33,6 +33,7 @@ import '../services/catalog/catalog_library_matcher.dart';
 import '../services/music/music_playback_service.dart';
 import '../services/music/music_playback_service_impl.dart';
 import '../services/music/music_session_store.dart';
+import '../services/music_assistant/speaker_session.dart';
 import '../services/offline_watch_sync_service.dart';
 import '../services/settings_service.dart';
 import '../services/storage_service.dart';
@@ -41,6 +42,7 @@ import '../utils/app_logger.dart';
 import '../watch_together/providers/watch_together_provider.dart';
 import '../watch_together/watch_together.dart' show WatchNoticeListener;
 import '../widgets/music/mini_player.dart';
+import '../widgets/music/remote_volume_hud.dart';
 import '../widgets/agent_control_scope.dart';
 import 'profile_navigation_scope.dart';
 import 'settings_shortcut.dart';
@@ -284,6 +286,7 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                 },
               ),
               ChangeNotifierProvider(create: (context) => PlaybackStateProvider()),
+              ...SpeakerSession.speakerOutputProviders(),
               // Profile-session scope so a profile switch tears the music
               // session down (dispose stops playback + releases the audio
               // core).
@@ -299,6 +302,7 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                       : MusicSessionStore(database: context.read<AppDatabase>(), profileId: activeId),
                 ),
               ),
+              ...SpeakerSession.speakerSessionProviders(),
               // Per profile: a profile switch disposes of it, which leaves the
               // room and closes the party.
               ChangeNotifierProvider(
@@ -435,6 +439,7 @@ class _ProfileSessionNavigatorState extends State<_ProfileSessionNavigator> {
                     onGenerateRoute: _onGenerateRoute,
                   ),
                   const Positioned.fill(child: MusicMiniPlayerOverlay()),
+                  const Positioned.fill(child: RemoteVolumeHud()),
                 ],
               ),
             ),

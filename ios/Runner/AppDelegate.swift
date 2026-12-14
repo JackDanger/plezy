@@ -12,6 +12,8 @@ import MediaPlayer
   /// outer and inner displays when folded or unfolded (#2861).
   private var brightnessOverride: (screen: UIScreen, original: CGFloat)?
   private var volumeView: MPVolumeView?
+  /// Speaker volume buttons and keep-alive, on the device adjustment channel.
+  private var remoteSpeakerControls: RemoteSpeakerControls?
   private weak var volumeSlider: UISlider?
 
   override func application(
@@ -60,6 +62,20 @@ import MediaPlayer
       VideoDecodeCapabilitiesPlugin.register(with: registrar)
     }
 
+    // Reports the system audio route and vends AVRoutePickerView, so the music
+    // output picker can offer AirPlay as a destination distinct from both the
+    // phone's own speaker and a Music Assistant player.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AudioRoutePlugin") {
+      AudioRoutePlugin.register(with: registrar)
+    }
+
+    // Bonjour via mDNSResponder. A raw multicast socket — what the Dart mDNS
+    // package uses — receives nothing on a device without an entitlement Apple
+    // grants only on request, and fails silently when it is absent.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "BonjourDiscoveryPlugin") {
+      BonjourDiscoveryPlugin.register(with: registrar)
+    }
+
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DeviceAdjustmentChannel") {
       registerDeviceAdjustmentChannel(messenger: registrar.messenger())
     }
@@ -85,6 +101,7 @@ import MediaPlayer
       }
     }
     deviceAdjustmentChannel = channel
+    remoteSpeakerControls = RemoteSpeakerControls(channel: channel)
   }
 
   /// Marks a directory excluded from iCloud Backup. Downloads live in
@@ -151,7 +168,9 @@ import MediaPlayer
         )
       }
     default:
-      result(FlutterMethodNotImplemented)
+      if remoteSpeakerControls?.handle(call, result: result) != true {
+        result(FlutterMethodNotImplemented)
+      }
     }
   }
 
