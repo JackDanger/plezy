@@ -97,7 +97,11 @@ class RoutedMusicPlaybackService extends MusicPlaybackService {
     final previous = _active;
     appLogger.i('Routing music from ${_routedTo.name} to ${target.name}');
     _routedTo = target;
-    final handoff = _Handoff.take(previous, to: target);
+    // A speaker remembered from the last run keeps its own queue: handing it
+    // the phone's restored session would replace what the room is playing
+    // with something older, or, with Plex still connecting, fail half way and
+    // leave the transport naming a track the room is not playing.
+    final handoff = _outputs.selectionRestored ? null : _Handoff.take(previous, to: target);
 
     // Silence the old engine before the new one can start, so the two can
     // never overlap.

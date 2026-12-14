@@ -260,6 +260,7 @@ class MusicOutputController extends ChangeNotifier {
     // re-deriving a different default.
     final wasChosen = _chosen;
     _chosen = true;
+    _selectionRestored = false;
     _storedId = null;
     if (_selected.id == output.id && wasChosen) return;
     // A room chosen out of a group means that room alone: sent audio as a
@@ -298,6 +299,16 @@ class MusicOutputController extends ChangeNotifier {
 
   String? _storedId;
 
+  bool _selectionRestored = false;
+
+  /// True while [selected] is the output remembered from an earlier run
+  /// rather than one picked in this one.
+  ///
+  /// Moving to a remembered speaker at launch is not the listener sending
+  /// what the phone has to it: the speaker carries on with its own queue, and
+  /// whatever the phone restored of its own last session is older than that.
+  bool get selectionRestored => _selectionRestored;
+
   /// Whether the current selection is a *choice* rather than a default.
   ///
   /// The distinction cannot be recovered from [_selected] alone, and assuming
@@ -328,6 +339,7 @@ class MusicOutputController extends ChangeNotifier {
       if (match == null) return;
       _storedId = null;
       _chosen = true;
+      _selectionRestored = true;
       _selected = match;
       return;
     }

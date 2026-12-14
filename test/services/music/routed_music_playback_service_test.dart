@@ -121,6 +121,20 @@ class _RecordingEngine extends StubMusicPlaybackService {
   }
 }
 
+/// A speaker remembered from the last run, already selected when routing
+/// starts, as it is at launch once the server answers.
+class _RememberedSpeaker extends MusicOutputController {
+  _RememberedSpeaker(this.speaker) : super(link: emptyTestLink(), settingsLoader: SettingsService.getInstance);
+
+  final MusicOutput speaker;
+
+  @override
+  MusicOutput get selected => speaker;
+
+  @override
+  bool get selectionRestored => true;
+}
+
 void main() {
   late _RecordingEngine local;
   late List<_RecordingEngine> remotes;
@@ -260,6 +274,33 @@ void main() {
       await pumpEventQueue();
 
       expect(remotes.single.calls, isNot(contains(startsWith('seek'))));
+    });
+
+    test('a speaker remembered at launch keeps its own queue, not the phone\'s restored one', () async {
+      // The phone restores its own last session, parked, on launch. That
+      // session is older than whatever the speaker has been playing since,
+      // and sending it would replace the room's music or, with Plex still
+      // connecting, half-send it and name a track the room is not playing.
+      final phone = _RecordingEngine('phone')..listening(album, index: 0, at: Duration.zero, playing: false);
+      final remembered = _RememberedSpeaker(speaker);
+      final engines = <_RecordingEngine>[];
+      final launched = RoutedMusicPlaybackService(
+        local: phone,
+        outputs: remembered,
+        remoteFactory: (output) {
+          final engine = _RecordingEngine(output.name);
+          engines.add(engine);
+          return engine;
+        },
+      );
+      addTearDown(() {
+        launched.dispose();
+        remembered.dispose();
+      });
+      await pumpEventQueue();
+
+      expect(identical(launched.active, engines.single), isTrue);
+      expect(engines.single.calls, isEmpty);
     });
 
     test('nothing playing, nothing carried', () async {

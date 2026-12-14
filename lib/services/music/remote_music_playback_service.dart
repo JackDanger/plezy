@@ -15,6 +15,7 @@ import '../music_assistant/music_assistant_players.dart';
 import 'music_output.dart';
 import 'music_playback_service.dart';
 import 'music_queue_controller.dart';
+import 'remote_queue_store.dart';
 import 'remote_track_url_resolver.dart';
 
 /// Plays to a Music Assistant player — a Sonos room, a group — with this
@@ -55,18 +56,21 @@ class RemoteMusicPlaybackService extends MusicPlaybackService {
     required MusicAssistantPlayers players,
     required RemoteTrackUrlResolver resolver,
     required MultiServerManager serverManager,
+    RemoteQueueStore? store,
     Duration tickInterval = const Duration(milliseconds: 250),
     @visibleForTesting Duration? pollInterval,
   }) : _output = output,
        _players = players,
        _resolver = resolver,
        _serverManager = serverManager,
+       _store = store,
        _tickInterval = tickInterval,
        _pollInterval = pollInterval ?? const Duration(seconds: 5) {
     _queueId = output.playerId ?? '';
     _volume = (output.volume ?? 50).toDouble();
     _volumeListenable = ValueNotifier<double>(_volume);
     _subscribe();
+    unawaited(_restore());
   }
 
   // Written as an initializer list rather than initializing formals because
@@ -79,6 +83,7 @@ class RemoteMusicPlaybackService extends MusicPlaybackService {
   final MusicAssistantPlayers _players;
   final RemoteTrackUrlResolver _resolver;
   final MultiServerManager _serverManager;
+  final RemoteQueueStore? _store;
   final Duration _tickInterval;
   final Duration _pollInterval;
 
@@ -166,6 +171,61 @@ class RemoteMusicPlaybackService extends MusicPlaybackService {
   }
 
   MusicOutput get output => _output;
+
+  // ------------------------------------------------------------ persistence
+
+  /// Pick up the queue an earlier run of the app sent this speaker.
+  ///
+  /// The speaker plays on after the app is killed; a fresh process that knows
+  /// nothing it sent can match none of the queue's items to a track, and shows
+  /// nothing playing over a room that is. Readings then decide, as always: a
+  /// speaker since moved on to somebody else's queue is disowned by
+  /// [_reconcile], not rendered under this record's titles.
+  Future<void> _restore() async {
+    final store = _store;
+    if (store == null) return;
+    final intent = _playIntent;
+    final snapshot = await store.load(_output.id);
+    // Anything started meanwhile is newer than the record.
+    if (snapshot == null || _disposed || intent != _playIntent || _sentHandles.isNotEmpty) return;
+    if (!_queue.restoreState(snapshot.queue)) return;
+    _sentHandles.addAll(snapshot.sentHandles);
+    _sentIndices.addAll(snapshot.sentIndices);
+    _playContext = snapshot.playContext;
+    _queueSessionRevision++;
+    appLogger.i('Picked up the queue this app sent ${_output.name} (${_sentHandles.length} tracks)');
+    final reading = _reading;
+    if (reading != null) _reconcile(reading);
+    _ensureTicker();
+    notifyListeners();
+  }
+
+  Timer? _persistTimer;
+
+  /// Record what was sent, a moment later: a long playlist is appended in
+  /// chunks, and one write for the lot is enough.
+  void _persist() {
+    if (_store == null || _disposed) return;
+    _persistTimer?.cancel();
+    _persistTimer = Timer(const Duration(milliseconds: 500), _writeNow);
+  }
+
+  void _writeNow() {
+    _persistTimer = null;
+    final store = _store;
+    if (store == null || _sentHandles.isEmpty || _queue.isEmpty) return;
+    unawaited(
+      store.save(
+        _output.id,
+        RemoteQueueSnapshot(
+          queue: _queue.captureState(),
+          sentHandles: List.of(_sentHandles),
+          sentIndices: List.of(_sentIndices),
+          playContext: _playContext,
+        ),
+      ),
+    );
+  }
 
   // ---------------------------------------------------------------- readings
 
@@ -424,6 +484,7 @@ class RemoteMusicPlaybackService extends MusicPlaybackService {
     _sentIndices
       ..clear()
       ..add(_queue.cursor);
+    _persist();
     unawaited(_refreshReading());
 
     final cursor = _queue.cursor;
@@ -466,6 +527,7 @@ class RemoteMusicPlaybackService extends MusicPlaybackService {
         await _players.playMedia(_queueId, handles, option: MaEnqueueOption.add);
         _sentHandles.addAll(handles);
         _sentIndices.addAll(indices);
+        _persist();
       } catch (e, st) {
         appLogger.w('Could not extend the queue on ${_output.name}', error: e, stackTrace: st);
         _report(e);
@@ -549,12 +611,18 @@ class RemoteMusicPlaybackService extends MusicPlaybackService {
     if (_sentHandles.isNotEmpty && !_foreignQueue) {
       await _command(() => _players.stop(_queueId));
     }
+    // A queue this session sent and has now stopped is over, so a relaunch
+    // must not pick it up. One it never sent was never recorded.
+    final hadSent = _sentHandles.isNotEmpty;
     _queue.clear();
     _sentHandles.clear();
     _sentIndices.clear();
     _playContext = null;
     _foreignQueue = false;
     _queueSessionRevision++;
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    if (hadSent) unawaited(_store?.clear(_output.id));
     notifyListeners();
   }
 
@@ -710,10 +778,12 @@ class RemoteMusicPlaybackService extends MusicPlaybackService {
     final upcoming = _queue.queue.sublist(cursor + 1);
     final intent = _playIntent;
     final handles = <String>[];
-    for (final track in upcoming) {
+    final indices = <int>[];
+    for (final (offset, track) in upcoming.indexed) {
       if (_disposed || !isPlayIntentCurrent(intent)) return;
       try {
         handles.add(await _resolver.resolve(track));
+        indices.add(cursor + 1 + offset);
       } catch (e) {
         appLogger.w('Skipping ${track.displayTitle} while re-queueing: $e');
       }
@@ -724,14 +794,32 @@ class RemoteMusicPlaybackService extends MusicPlaybackService {
       // The record now describes: everything up to and including the sounding
       // item, then the tail that was just sent. Kept in step with the server's
       // indices so a later reading still resolves to a local track.
-      final keep = (cursor + 1).clamp(0, _sentHandles.length);
+      //
+      // The sounding item is found by what the server says is sounding, not
+      // assumed to sit at [cursor]: the server's queue starts at the track
+      // first played, and a shuffle or a move has just changed [cursor].
+      final sounding = _soundingSentIndex();
+      final keep = sounding < 0 ? _sentHandles.length : sounding + 1;
       _sentHandles
         ..removeRange(keep, _sentHandles.length)
         ..addAll(handles);
+      _sentIndices.removeRange(keep.clamp(0, _sentIndices.length), _sentIndices.length);
+      if (sounding >= 0 && sounding < _sentIndices.length) _sentIndices[sounding] = cursor;
+      _sentIndices.addAll(indices);
+      _persist();
     } catch (e, st) {
       appLogger.w('Could not re-queue ${_output.name}', error: e, stackTrace: st);
       _report(e);
     }
+  }
+
+  /// Where in what was sent the server's current item sits, or -1.
+  int _soundingSentIndex() {
+    for (final id in _reading?.currentItemIds ?? const <String>{}) {
+      final index = _sentHandles.indexOf(id);
+      if (index >= 0) return index;
+    }
+    return _sentIndices.lastIndexOf(_queue.cursor);
   }
 
   // ----------------------------------------------------------- sleep timer
@@ -794,6 +882,9 @@ class RemoteMusicPlaybackService extends MusicPlaybackService {
 
   @override
   void dispose() {
+    // Written now rather than lost: the app being torn down is exactly when a
+    // relaunch will need the record.
+    if (_persistTimer != null) _writeNow();
     _disposed = true;
     _sleepTimer?.cancel();
     _intentExpiry?.cancel();

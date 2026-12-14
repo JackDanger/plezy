@@ -319,6 +319,10 @@ void main() {
       await settings.write(SettingsService.musicOutputId, '$serverId|RINCON_KITCHEN');
       final controller = await build();
       expect(controller.selected.playerId, 'RINCON_KITCHEN');
+      expect(controller.selectionRestored, isTrue, reason: 'remembered, not picked in this run');
+
+      await controller.select(MusicOutput.thisDevice);
+      expect(controller.selectionRestored, isFalse);
     });
 
     test('a chosen speaker survives its server going quiet', () async {

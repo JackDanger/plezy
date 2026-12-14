@@ -11,6 +11,7 @@ import '../music/music_output_controller.dart';
 import '../music/music_playback_service.dart';
 import '../music/remote_music_playback_service.dart';
 import '../music/remote_now_playing.dart';
+import '../music/remote_queue_store.dart';
 import '../music/remote_track_url_resolver.dart';
 import '../music/remote_volume_buttons.dart';
 import '../music/routed_music_playback_service.dart';
@@ -54,6 +55,7 @@ abstract final class SpeakerSession {
         final serverManager = context.read<MultiServerProvider>().serverManager;
         final database = context.read<AppDatabase>();
         final speakers = context.read<MusicAssistantLink>();
+        final queues = RemoteQueueStore();
         return RoutedMusicPlaybackService(
           local: context.read<MusicPlaybackService>(),
           ownsLocal: false,
@@ -63,6 +65,7 @@ abstract final class SpeakerSession {
             players: musicAssistantPlayersFor(speakers, output),
             resolver: ServerRemoteTrackUrlResolver(serverManager: serverManager, database: database),
             serverManager: serverManager,
+            store: queues,
           ),
         );
       },

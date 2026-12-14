@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
@@ -5,6 +7,7 @@ import 'package:plezy/services/multi_server_manager.dart';
 import 'package:plezy/services/music/music_output.dart';
 import 'package:plezy/services/music/music_playback_service.dart';
 import 'package:plezy/services/music/remote_music_playback_service.dart';
+import 'package:plezy/services/music/remote_queue_store.dart';
 import 'package:plezy/services/music/remote_track_url_resolver.dart';
 import 'package:plezy/services/music_assistant/music_assistant_api.dart';
 import 'package:plezy/services/music_assistant/music_assistant_players.dart';
@@ -581,6 +584,97 @@ void main() {
       await pumpEventQueue();
       expect(service.repeatMode, MusicRepeatMode.all);
       expect(server.argsFor('player_queues/repeat')['repeat_mode'], 'all');
+    });
+  });
+
+  group('after a relaunch', () {
+    late Directory dir;
+    late RemoteQueueStore store;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('remote_queue_store_test');
+      addTearDown(() => dir.delete(recursive: true));
+      store = RemoteQueueStore(directory: () async => dir);
+    });
+
+    RemoteMusicPlaybackService relaunch({bool disposeAfter = true}) {
+      final fresh = RemoteMusicPlaybackService(
+        output: output,
+        players: players,
+        resolver: resolver,
+        serverManager: serverManager,
+        store: store,
+        pollInterval: const Duration(minutes: 5),
+      );
+      if (disposeAfter) addTearDown(fresh.dispose);
+      return fresh;
+    }
+
+    Future<void> sendAndRecord(List<String> ids, {int start = 0}) async {
+      final first = relaunch(disposeAfter: false);
+      final tracks = [for (final id in ids) _track(id)];
+      await first.playFromList(
+        tracks: tracks,
+        startTrack: tracks[start],
+        playContext: const MusicPlayContext(title: 'Mix', kind: MusicPlayContextKind.playlist),
+      );
+      await pumpEventQueue(times: 40);
+      // The app being killed: no stop, just gone.
+      first.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+
+    test('a fresh app names the track the speaker is playing from what it sent', () async {
+      await sendAndRecord(['a', 'b', 'c', 'd'], start: 1);
+
+      final fresh = relaunch();
+      push(_queueFrame(handle: 'https://plex/d.flac?X-Plex-Token=t', index: 2, items: 3));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await pumpEventQueue();
+
+      expect(fresh.currentTrack?.id, 'd');
+      expect(fresh.currentIndex, 3);
+      expect(fresh.queue.map((track) => track.id), ['a', 'b', 'c', 'd']);
+      expect(fresh.playContext?.title, 'Mix');
+      expect(fresh.status, MusicPlaybackStatus.playing);
+    });
+
+    test('a speaker since moved on to somebody else\'s queue is not relabelled', () async {
+      await sendAndRecord(['a', 'b']);
+
+      final fresh = relaunch();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      push(_queueFrame(handle: 'spotify:track:elsewhere'));
+      await pumpEventQueue();
+      push(_queueFrame(handle: 'spotify:track:elsewhere', elapsed: 9));
+      await pumpEventQueue();
+
+      expect(fresh.currentTrack, isNull);
+      expect(fresh.hasForeignQueue, isTrue);
+    });
+
+    test('stopping forgets the record, so the next launch starts clean', () async {
+      await sendAndRecord(['a', 'b']);
+      final fresh = relaunch();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(fresh.queue, isNotEmpty);
+
+      await fresh.stop();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(await store.load(output.id), isNull);
+    });
+
+    test('a queue started before the record is read wins over it', () async {
+      await sendAndRecord(['a', 'b']);
+      final fresh = relaunch();
+      await fresh.playFromList(
+        tracks: [_track('x')],
+        playContext: const MusicPlayContext(title: 'New', kind: MusicPlayContextKind.tracks),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(fresh.queue.map((track) => track.id), ['x']);
     });
   });
 }
