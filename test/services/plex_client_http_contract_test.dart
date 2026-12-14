@@ -551,6 +551,177 @@ void main() {
     );
   });
 
+  group('station radio', () {
+    PlexClient stationClient(Future<http.Response> Function(http.Request request) handler) => testPlexClient(
+      serverId: publicServerId,
+      profileScopeId: defaultProfileScopeId,
+      config: testPlexConfig(machineIdentifier: 'machine-1'),
+      handler: handler,
+    );
+
+    http.Response container(Map<String, dynamic> body) =>
+        http.Response(jsonEncode({'MediaContainer': body}), 200, headers: {'content-type': 'application/json'});
+
+    Map<String, dynamic> station(int queueId, int count) => {
+      'playQueueID': queueId,
+      'playQueueVersion': 1,
+      'Metadata': [
+        for (var i = 1; i <= count; i++) {'playQueueItemID': i, 'ratingKey': 't$i', 'type': 'track'},
+      ],
+    };
+
+    test('an album has no station, so its radio starts from the album artist', () async {
+      final created = <String>[];
+      final client = stationClient((request) async {
+        final uri = request.url.queryParameters['uri'] ?? '';
+        if (request.method == 'POST' && request.url.path == '/playQueues') {
+          created.add(uri);
+          return uri.contains('/library/metadata/album-1/station/')
+              ? container(station(7, 0))
+              : container(station(8, 5));
+        }
+        if (request.url.path == '/library/metadata/album-1') {
+          return container({
+            'Metadata': [
+              {'ratingKey': 'album-1', 'type': 'album', 'parentRatingKey': 'artist-1'},
+            ],
+          });
+        }
+        return container(station(8, 5));
+      });
+      addTearDown(client.close);
+
+      final tracks = await client.fetchInstantMix('album-1', limit: 5);
+
+      expect(created, hasLength(2));
+      expect(created.last, contains('/library/metadata/artist-1/station/'));
+      expect(tracks.map((t) => t.id), ['t1', 't2', 't3', 't4', 't5']);
+    });
+
+    test('a station is read again centered on its last track until it has enough to start', () async {
+      // Plex adds five tracks each time the window is read centered on the
+      // last one; a plain read stays at what it has.
+      var size = 5;
+      final centers = <String?>[];
+      final client = stationClient((request) async {
+        if (request.method == 'POST') return container(station(8, size));
+        centers.add(request.url.queryParameters['center']);
+        size += 5;
+        return container(station(8, size));
+      });
+      addTearDown(client.close);
+
+      final tracks = await client.fetchInstantMix('artist-1', limit: 20);
+
+      expect(tracks, hasLength(20));
+      expect(centers, ['5', '10', '15']);
+    });
+  });
+
+  group('mixes for you', () {
+    http.Response container(Map<String, dynamic> body) =>
+        http.Response(jsonEncode({'MediaContainer': body}), 200, headers: {'content-type': 'application/json'});
+
+    // The shape PMS 1.43 sends for /hubs/sections/{id}?includeMyMixes=1.
+    Map<String, dynamic> hubs() => {
+      'Hub': [
+        {
+          'hubIdentifier': 'music.recent.played.3',
+          'type': 'artist',
+          'Metadata': [
+            {'ratingKey': 'a1', 'type': 'artist', 'title': 'Someone'},
+          ],
+        },
+        {
+          'hubIdentifier': 'music.mixes.3',
+          'type': 'playlist',
+          'context': 'hub.music.mixes',
+          'title': 'Mixes For You',
+          'Metadata': [
+            {
+              'guid': '',
+              'type': 'playlist',
+              'title': 'Artist One Mix',
+              'smart': true,
+              'leafCount': 0,
+              'key': '/library/sections/3/all?artist.id=11,12&or=1&album.id=21,22',
+              'Metadata': [
+                {'ratingKey': '10', 'type': 'artist', 'title': 'Not Centre', 'thumb': '/t/10'},
+                {
+                  'centroid': true,
+                  'ratingKey': '11',
+                  'type': 'artist',
+                  'title': 'Artist One',
+                  'thumb': '/library/metadata/11/thumb/1',
+                  'librarySectionID': 3,
+                },
+              ],
+            },
+            {'type': 'playlist', 'title': 'Not a mix', 'key': '/playlists/5/items'},
+          ],
+        },
+      ],
+    };
+
+    test('asks for the mixes hub and reads each mix from it', () async {
+      Uri? asked;
+      final client = makeClient((request) async {
+        asked = request.url;
+        return container(hubs());
+      });
+      addTearDown(client.close);
+
+      final mixes = await client.fetchMixesForYou('3');
+
+      expect(asked?.path, '/hubs/sections/3');
+      expect(asked?.queryParameters['includeMyMixes'], '1');
+      expect(mixes, hasLength(1));
+      expect(mixes.single.title, 'Artist One Mix');
+      expect(mixes.single.artistTitle, 'Artist One');
+      expect(mixes.single.thumb, '/library/metadata/11/thumb/1');
+      expect(mixes.single.librarySectionID, 3);
+    });
+
+    test('no mixes hub means no mixes', () async {
+      final client = makeClient((request) async => container({'Hub': []}));
+      addTearDown(client.close);
+
+      expect(await client.fetchMixesForYou('3'), isEmpty);
+    });
+
+    test("a mix's tracks are its filter, as tracks, in random order", () async {
+      Uri? asked;
+      final client = makeClient((request) async {
+        asked = request.url;
+        return container({
+          'size': 2,
+          'totalSize': 111,
+          'Metadata': [
+            {'ratingKey': 't1', 'type': 'track', 'title': 'One'},
+            {'ratingKey': 't2', 'type': 'track', 'title': 'Two'},
+          ],
+        });
+      });
+      addTearDown(client.close);
+
+      const mix = PlexMixForYou(
+        title: 'Artist One Mix',
+        key: '/library/sections/3/all?artist.id=11,12&or=1&album.id=21,22',
+        librarySectionID: 3,
+      );
+      final tracks = await client.fetchMixTracks(mix);
+
+      expect(tracks.map((t) => t.id), ['t1', 't2']);
+      expect(asked?.path, '/library/sections/3/all');
+      expect(asked?.queryParameters, containsPair('artist.id', '11,12'));
+      expect(asked?.queryParameters, containsPair('album.id', '21,22'));
+      expect(asked?.queryParameters, containsPair('or', '1'));
+      expect(asked?.queryParameters, containsPair('type', '10'));
+      expect(asked?.queryParameters, containsPair('sort', 'random'));
+      expect(asked?.queryParameters['X-Plex-Container-Size'] ?? asked?.queryParameters['limit'], '$plexMixTrackCount');
+    });
+  });
+
   group('show play queue', () {
     setUp(() async {
       resetSharedPreferencesForTest();
